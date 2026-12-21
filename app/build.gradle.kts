@@ -13,11 +13,11 @@ plugins {
 }
 
 android {
-    namespace = "com.toastblocker"
+    namespace = "ru.nickstokes215.toastnotificationsblocker"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.toastblocker"
+        applicationId = "ru.nickstokes215.toastnotificationsblocker"
         minSdk = 31
         targetSdk = 35
         // Служебный счётчик. Не показывать вместо номера из журнала.

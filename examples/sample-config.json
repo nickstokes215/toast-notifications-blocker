@@ -5,7 +5,7 @@
   "logLimit": 200,
   "token": "",
   "verbose": false,
-  "whitelist": ["com.toastblocker", "com.android.systemui"],
+  "whitelist": ["ru.nickstokes215.toastnotificationsblocker", "com.android.systemui"],
   "appBlocks": ["com.example.spam"],
   "rules": [
     {
@@ -13,28 +13,14 @@
       "enabled": true,
       "name": "Коды подтверждения",
       "packageName": null,
-      "mode": "CONTAINS",
-      "pattern": "код",
-      "ignoreCase": true,
+      "mode": "REGEX",
+      "pattern": "\\b\\d{4,8}\\b",
+      "ignoreCase": false,
       "action": "BLOCK",
       "replacement": "",
       "role": "FILTER",
       "priority": 10,
-      "createdAt": 1
-    },
-    {
-      "id": "downloads",
-      "enabled": true,
-      "name": "Загрузки только в журнал",
-      "packageName": null,
-      "mode": "STARTS_WITH",
-      "pattern": "Скачивание",
-      "ignoreCase": false,
-      "action": "LOG_ONLY",
-      "replacement": "",
-      "role": "FILTER",
-      "priority": 5,
-      "createdAt": 2
+      "createdAt": 1765760000000
     }
   ]
 }

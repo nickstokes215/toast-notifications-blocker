@@ -1,6 +1,8 @@
--keep class com.toastblocker.xposed.** { *; }
--keep class com.toastblocker.ipc.** { *; }
--keep class com.toastblocker.model.** { *; }
--keep class com.toastblocker.engine.** { *; }
--keep class com.toastblocker.codec.** { *; }
--dontwarn de.robv.android.xposed.**
+-keep class ru.nickstokes215.toastnotificationsblocker.xposed.** { *; }
+-keep class ru.nickstokes215.toastnotificationsblocker.ipc.** { *; }
+-keep class ru.nickstokes215.toastnotificationsblocker.model.** { *; }
+-keep class ru.nickstokes215.toastnotificationsblocker.engine.** { *; }
+-keep class ru.nickstokes215.toastnotificationsblocker.codec.** { *; }
+-keepclassmembers class * {
+    @de.robv.android.xposed.* <methods>;
+}
