@@ -29,7 +29,7 @@
 
         <provider
             android:name=".ipc.ConfigProvider"
-            android:authorities="com.toastblocker.config"
+            android:authorities="ru.nickstokes215.toastnotificationsblocker.config"
             android:directBootAware="true"
             android:exported="true" />
 
@@ -39,7 +39,7 @@
             android:exported="true"
             android:permission="android.permission.WRITE_SECURE_SETTINGS">
             <intent-filter>
-                <action android:name="com.toastblocker.action.LOG_EVENT" />
+                <action android:name="ru.nickstokes215.toastnotificationsblocker.action.LOG_EVENT" />
             </intent-filter>
         </receiver>
 
@@ -49,7 +49,7 @@
             android:exported="true"
             android:permission="android.permission.WRITE_SECURE_SETTINGS">
             <intent-filter>
-                <action android:name="com.toastblocker.action.LOG_DUMP" />
+                <action android:name="ru.nickstokes215.toastnotificationsblocker.action.LOG_DUMP" />
             </intent-filter>
         </receiver>
 
