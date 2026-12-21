@@ -110,6 +110,11 @@
     <string name="remove">Remove</string>
     <string name="lsposed_hint">In LSPosed enable the module and the scopes System (android) and System UI (com.android.systemui). The floating-window toast is blocked only by its own rule: turn the switch off and it comes back. Add the apps you need for custom view toasts. Reboot after enabling the module.</string>
 
+    <string name="about_version">%1$s</string>
+    <string name="about_link_label">Link:</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_author">Author: Konstantin Smirnov</string>
+
     <string name="msg_log_cleared">Log cleared</string>
     <string name="msg_imported">Rules imported</string>
     <string name="msg_bad_json">Could not read JSON</string>

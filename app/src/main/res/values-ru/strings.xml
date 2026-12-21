@@ -57,8 +57,6 @@
     <string name="scope">Область</string>
     <string name="all_apps">Все приложения</string>
     <string name="one_package">Один пакет</string>
-    <string name="package_name">Имя пакета</string>
-    <string name="pick_installed">Выбрать из установленных</string>
     <string name="match">Совпадение</string>
     <string name="pattern_regex">Регулярное выражение</string>
     <string name="pattern_text">Текст</string>
@@ -109,6 +107,13 @@
     <string name="add_exception">Добавить исключение</string>
     <string name="remove">Убрать</string>
     <string name="lsposed_hint">В LSPosed включите модуль и области «Система» (android) и «Интерфейс системы» (com.android.systemui). Тост про плавающие окна блокируется только своим правилом: выключите тумблер — и он снова появится. Для своих View-тостов добавьте нужные приложения. После включения перезагрузите устройство.</string>
+
+    <string name="package_name">Имя пакета</string>
+    <string name="pick_installed">Выбрать из установленных</string>
+    <string name="about_version">%1$s</string>
+    <string name="about_link_label">Ссылка:</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_author">Автор: Константин Смирнов</string>
 
     <string name="msg_log_cleared">Журнал очищен</string>
     <string name="msg_imported">Правила импортированы</string>

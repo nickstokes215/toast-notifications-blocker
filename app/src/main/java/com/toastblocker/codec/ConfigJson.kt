@@ -21,7 +21,7 @@ object ConfigJson {
             logLimit = 200,
             token = token,
             verbose = false,
-            whitelist = listOf("com.toastblocker"),
+            whitelist = emptyList(),
             appBlocks = emptyList(),
             rules = emptyList(),
         )

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,12 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +32,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.toastblocker.BuildConfig
 import com.toastblocker.R
 import com.toastblocker.ui.theme.Amber
 import com.toastblocker.ui.theme.Mist
@@ -44,6 +50,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SettingsScreen(vm: BlockerViewModel) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val config by vm.config.collectAsState()
     val status by vm.status.collectAsState()
     val packagesAllowed by vm.packagesAllowed.collectAsState()
@@ -172,6 +179,39 @@ fun SettingsScreen(vm: BlockerViewModel) {
         }
         Text(
             stringResource(R.string.lsposed_hint),
+            color = Mist,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+            color = Mist,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        val linkLabel = stringResource(R.string.about_link_label)
+        val githubWord = stringResource(R.string.about_github)
+        val linkColor = MaterialTheme.colorScheme.primary
+        Text(
+            buildAnnotatedString {
+                append(linkLabel)
+                append(" ")
+                withStyle(
+                    SpanStyle(
+                        color = linkColor,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                ) {
+                    append(githubWord)
+                }
+            },
+            modifier = Modifier.clickable {
+                uriHandler.openUri("https://github.com/nickstokes215/toast-notifications-blocker")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(R.string.about_author),
             color = Mist,
             style = MaterialTheme.typography.bodyMedium,
         )
