@@ -1,0 +1,6 @@
+-keep class com.toastblocker.xposed.** { *; }
+-keep class com.toastblocker.ipc.** { *; }
+-keep class com.toastblocker.model.** { *; }
+-keep class com.toastblocker.engine.** { *; }
+-keep class com.toastblocker.codec.** { *; }
+-dontwarn de.robv.android.xposed.**

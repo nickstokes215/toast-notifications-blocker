@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "version": 3,
+  "updatedAt": 1765760000000,
+  "logLimit": 200,
+  "token": "",
+  "verbose": false,
+  "whitelist": ["com.toastblocker", "com.android.systemui"],
+  "appBlocks": ["com.example.spam"],
+  "rules": [
+    {
+      "id": "otp",
+      "enabled": true,
+      "name": "Коды подтверждения",
+      "packageName": null,
+      "mode": "CONTAINS",
+      "pattern": "код",
+      "ignoreCase": true,
+      "action": "BLOCK",
+      "replacement": "",
+      "role": "FILTER",
+      "priority": 10,
+      "createdAt": 1
+    },
+    {
+      "id": "downloads",
+      "enabled": true,
+      "name": "Загрузки только в журнал",
+      "packageName": null,
+      "mode": "STARTS_WITH",
+      "pattern": "Скачивание",
+      "ignoreCase": false,
+      "action": "LOG_ONLY",
+      "replacement": "",
+      "role": "FILTER",
+      "priority": 5,
+      "createdAt": 2
+    }
+  ]
+}
