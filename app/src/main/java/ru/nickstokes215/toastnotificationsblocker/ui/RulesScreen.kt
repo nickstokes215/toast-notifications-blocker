@@ -1,0 +1,415 @@
+package ru.nickstokes215.toastnotificationsblocker.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import ru.nickstokes215.toastnotificationsblocker.R
+import ru.nickstokes215.toastnotificationsblocker.engine.RuleEngine
+import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
+import ru.nickstokes215.toastnotificationsblocker.model.Rule
+import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
+import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Amber
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.AmberInk
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Ink
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Line
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Mist
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Panel
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Paper
+import java.util.UUID
+
+@Composable
+fun RulesScreen(vm: BlockerViewModel) {
+    val config by vm.config.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val shown = config.rules.filter { rule ->
+        val hay = "${rule.name} ${rule.pattern} ${rule.packageName ?: ""}".lowercase()
+        query.isBlank() || hay.contains(query.trim().lowercase())
+    }
+    val draft = when {
+        creating -> Rule(
+            id = "new",
+            enabled = true,
+            name = "",
+            packageName = null,
+            mode = MatchMode.CONTAINS,
+            pattern = "",
+            ignoreCase = true,
+            action = RuleAction.BLOCK,
+            replacement = "",
+            role = RuleRole.FILTER,
+            priority = 0,
+            createdAt = System.currentTimeMillis(),
+        )
+        editing != null -> config.rules.firstOrNull { it.id == editing }
+        else -> null
+    }
+    Scaffold(
+        containerColor = Ink,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        floatingActionButton = {
+            FloatingActionButton(onClick = { creating = true }) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_rule), tint = AmberInk)
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Text(
+                stringResource(R.string.tab_rules),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp),
+            )
+            Text(
+                stringResource(R.string.rules_hint),
+                color = Mist,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                singleLine = true,
+                label = { Text(stringResource(R.string.search_rules)) },
+            )
+            if (shown.isEmpty()) {
+                Text(stringResource(R.string.rules_empty), color = Mist, modifier = Modifier.padding(20.dp))
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
+                ) {
+                    items(shown, key = { it.id }) { rule ->
+                        RuleRow(
+                            rule = rule,
+                            onToggle = { vm.setRuleEnabled(rule.id, it) },
+                            onEdit = { editing = rule.id },
+                            onDelete = { vm.deleteRule(rule.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (draft != null) {
+        RuleEditor(
+            initial = draft,
+            isNew = creating || draft.id == "new",
+            apps = vm.apps.collectAsState().value,
+            onDismiss = {
+                creating = false
+                editing = null
+            },
+            onSave = { rule ->
+                vm.upsertRule(rule)
+                creating = false
+                editing = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun RuleRow(
+    rule: Rule,
+    onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val title = rule.name.ifBlank { rule.pattern }
+    val showPattern = rule.pattern.isNotBlank() && rule.pattern != title
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .background(Panel, RoundedCornerShape(16.dp))
+            .padding(start = 16.dp, top = 4.dp, end = 12.dp, bottom = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .alpha(if (rule.enabled) 1f else 0.55f),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (rule.enabled) Paper else Mist,
+                )
+                Text(
+                    listOfNotNull(
+                        roleLabel(rule.role),
+                        rule.packageName ?: stringResource(R.string.all_apps),
+                        modeLabel(rule.mode),
+                        if (rule.role == RuleRole.FILTER) actionLabel(rule.action) else null,
+                    ).joinToString(" · "),
+                    color = Mist,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                if (showPattern) {
+                    Text(
+                        rule.pattern,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (rule.enabled) Paper else Mist,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+            EdgeSwitch(checked = rule.enabled, onCheckedChange = onToggle)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EdgeButton(stringResource(R.string.edit_rule), onEdit)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RuleEditor(
+    initial: Rule,
+    isNew: Boolean,
+    apps: List<AppInfo>,
+    onDismiss: () -> Unit,
+    onSave: (Rule) -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var name by rememberSaveable { mutableStateOf(initial.name) }
+    var global by rememberSaveable { mutableStateOf(initial.packageName == null) }
+    var pkg by rememberSaveable { mutableStateOf(initial.packageName.orEmpty()) }
+    var mode by rememberSaveable { mutableStateOf(initial.mode) }
+    var pattern by rememberSaveable { mutableStateOf(initial.pattern) }
+    var ignoreCase by rememberSaveable { mutableStateOf(initial.ignoreCase) }
+    var role by rememberSaveable { mutableStateOf(initial.role) }
+    var action by rememberSaveable { mutableStateOf(initial.action) }
+    var replacement by rememberSaveable { mutableStateOf(initial.replacement) }
+    var priority by rememberSaveable { mutableStateOf(initial.priority.toString()) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val regexCode = if (mode == MatchMode.REGEX) RuleEngine.validateRegex(pattern) else null
+    val regexError = when (regexCode) {
+        null -> null
+        "too_long" -> stringResource(R.string.regex_too_long, RuleEngine.MAX_PATTERN)
+        "bad_regex" -> stringResource(R.string.regex_invalid)
+        else -> regexCode
+    }
+    val packageError = !global && pkg.isBlank()
+    val canSave = pattern.isNotBlank() && pattern.length <= RuleEngine.MAX_PATTERN && regexError == null && !packageError
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Ink)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) {
+            Text(if (isNew) stringResource(R.string.new_rule) else stringResource(R.string.rule), style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.name)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                singleLine = true,
+            )
+            Text(stringResource(R.string.scope), color = Mist, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = global, onClick = { global = true }, label = { Text(stringResource(R.string.all_apps)) })
+                FilterChip(selected = !global, onClick = { global = false }, label = { Text(stringResource(R.string.one_package)) })
+            }
+            if (!global) {
+                OutlinedTextField(
+                    value = pkg,
+                    onValueChange = { pkg = it.trim() },
+                    label = { Text(stringResource(R.string.package_name)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    singleLine = true,
+                )
+                EdgeButton(stringResource(R.string.pick_installed), { picking = true }, modifier = Modifier.padding(top = 8.dp))
+            }
+            Text(stringResource(R.string.match), color = Mist, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MatchMode.entries.forEach { item ->
+                    FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(modeLabel(item)) })
+                }
+            }
+            OutlinedTextField(
+                value = pattern,
+                onValueChange = { pattern = it },
+                label = { Text(if (mode == MatchMode.REGEX) stringResource(R.string.pattern_regex) else stringResource(R.string.pattern_text)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                minLines = 2,
+            )
+            if (regexError != null && pattern.isNotBlank()) {
+                Text(regexError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(R.string.case_sensitive), modifier = Modifier.weight(1f))
+                EdgeSwitch(checked = !ignoreCase, onCheckedChange = { ignoreCase = !it })
+            }
+            Text(stringResource(R.string.role), color = Mist, modifier = Modifier.padding(bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RuleRole.entries.forEach { item ->
+                    FilterChip(selected = role == item, onClick = { role = item }, label = { Text(roleLabel(item)) })
+                }
+            }
+            if (role == RuleRole.FILTER) {
+                Text(stringResource(R.string.action), color = Mist, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RuleAction.entries.forEach { item ->
+                        FilterChip(
+                            selected = action == item,
+                            onClick = { action = item },
+                            label = { Text(actionLabel(item)) },
+                        )
+                    }
+                }
+                if (action == RuleAction.REPLACE) {
+                    OutlinedTextField(
+                        value = replacement,
+                        onValueChange = { replacement = it },
+                        label = { Text(stringResource(R.string.replacement)) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = priority,
+                onValueChange = { priority = it.filter { ch -> ch == '-' || ch.isDigit() }.take(6) },
+                label = { Text(stringResource(R.string.priority)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                singleLine = true,
+            )
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(
+                    enabled = canSave,
+                    onClick = {
+                        onSave(
+                            initial.copy(
+                                id = if (isNew || initial.id == "new") UUID.randomUUID().toString() else initial.id,
+                                name = name.ifBlank { pattern.take(48) },
+                                packageName = if (global) null else pkg,
+                                mode = mode,
+                                pattern = pattern,
+                                ignoreCase = ignoreCase,
+                                action = if (role == RuleRole.EXCEPTION) RuleAction.LOG_ONLY else action,
+                                replacement = replacement,
+                                role = role,
+                                priority = priority.toIntOrNull() ?: 0,
+                            ),
+                        )
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            }
+        }
+    }
+    if (picking) {
+        PackagePicker(
+            apps = apps,
+            onDismiss = { picking = false },
+            onPick = {
+                pkg = it
+                global = false
+                picking = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun PackagePicker(
+    apps: List<AppInfo>,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = apps.filter {
+        val hay = "${it.label} ${it.packageName}".lowercase()
+        query.isBlank() || hay.contains(query.trim().lowercase())
+    }.take(80)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        title = { Text(stringResource(R.string.app)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(Modifier.padding(top = 8.dp).fillMaxWidth().height(320.dp)) {
+                    items(shown, key = { it.packageName }) { app ->
+                        TextButton(onClick = { onPick(app.packageName) }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.packageName, color = Mist, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
