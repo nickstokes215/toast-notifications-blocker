@@ -1,12 +1,15 @@
 package ru.nickstokes215.toastnotificationsblocker.codec
 
-import org.json.JSONArray
-import org.json.JSONObject
 import ru.nickstokes215.toastnotificationsblocker.model.BlockerConfig
 import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.Rule
 import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
 import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
+import ru.nickstokes215.toastnotificationsblocker.model.ToastEvent
+import ru.nickstokes215.toastnotificationsblocker.model.ToastKind
+import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 object ConfigJson {
@@ -35,17 +38,15 @@ object ConfigJson {
             rules.add(parseRule(item))
         }
         val token = root.optString("token").ifBlank { keepToken ?: newToken() }
-        val whitelist = jsonStringList(root.optJSONArray("whitelist"))
-        val appBlocks = jsonStringList(root.optJSONArray("appBlocks"))
         return BlockerConfig(
             schema = root.optInt("schema", 1),
-            version = root.optLong("version", 1L),
-            updatedAt = root.optLong("updatedAt", System.currentTimeMillis()),
-            logLimit = root.optInt("logLimit", 200).coerceIn(20, 2000),
+            version = root.optLong("version", 0L),
+            updatedAt = root.optLong("updatedAt", 0L),
+            logLimit = root.optInt("logLimit", 200).coerceIn(20, 1000),
             token = token,
             verbose = root.optBoolean("verbose", false),
-            whitelist = whitelist,
-            appBlocks = appBlocks,
+            whitelist = readStrings(root.optJSONArray("whitelist")),
+            appBlocks = readStrings(root.optJSONArray("appBlocks")),
             rules = rules,
         )
     }
@@ -61,54 +62,107 @@ object ConfigJson {
         root.put("whitelist", JSONArray(config.whitelist))
         root.put("appBlocks", JSONArray(config.appBlocks))
         val rules = JSONArray()
-        for (rule in config.rules) {
-            rules.put(ruleToJson(rule))
-        }
+        for (rule in config.rules) rules.put(ruleToJson(rule))
         root.put("rules", rules)
         return root.toString()
     }
 
+    fun eventToJson(event: ToastEvent): JSONObject {
+        val obj = JSONObject()
+        obj.put("id", event.id)
+        obj.put("timestamp", event.timestamp)
+        obj.put("packageName", event.packageName)
+        obj.put("text", event.text)
+        obj.put("kind", event.kind.name)
+        obj.put("status", event.status.name)
+        obj.put("ruleId", event.ruleId ?: JSONObject.NULL)
+        obj.put("ruleName", event.ruleName ?: JSONObject.NULL)
+        return obj
+    }
+
+    fun eventsToJson(events: List<ToastEvent>): String {
+        val array = JSONArray()
+        for (event in events) array.put(eventToJson(event))
+        return array.toString()
+    }
+
+    fun parseEvents(raw: String): List<ToastEvent> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val array = JSONArray(trimmed)
+        val out = ArrayList<ToastEvent>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            out.add(parseEvent(item))
+        }
+        return out
+    }
+
+    fun parseEvent(item: JSONObject): ToastEvent {
+        return ToastEvent(
+            id = item.optLong("id"),
+            timestamp = item.optLong("timestamp"),
+            packageName = item.optString("packageName"),
+            text = item.optString("text"),
+            kind = enumOr(ToastKind.entries.toTypedArray(), item.optString("kind"), ToastKind.UNKNOWN),
+            status = enumOr(ToastStatus.entries.toTypedArray(), item.optString("status"), ToastStatus.PASSED),
+            ruleId = nullable(item, "ruleId"),
+            ruleName = nullable(item, "ruleName"),
+        )
+    }
+
     private fun parseRule(item: JSONObject): Rule {
+        val pkg = nullable(item, "packageName")
         return Rule(
             id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
             enabled = item.optBoolean("enabled", true),
-            name = item.optString("name"),
-            packageName = item.optString("packageName").takeIf { it.isNotBlank() && it != "null" },
-            mode = runCatching { MatchMode.valueOf(item.optString("mode", "CONTAINS")) }.getOrDefault(MatchMode.CONTAINS),
+            name = item.optString("name").ifBlank { "Rule" },
+            packageName = pkg,
+            mode = enumOr(MatchMode.entries.toTypedArray(), item.optString("mode"), MatchMode.CONTAINS),
             pattern = item.optString("pattern"),
             ignoreCase = item.optBoolean("ignoreCase", true),
-            action = runCatching { RuleAction.valueOf(item.optString("action", "BLOCK")) }.getOrDefault(RuleAction.BLOCK),
+            action = enumOr(RuleAction.entries.toTypedArray(), item.optString("action"), RuleAction.BLOCK),
             replacement = item.optString("replacement"),
-            role = runCatching { RuleRole.valueOf(item.optString("role", "FILTER")) }.getOrDefault(RuleRole.FILTER),
+            role = enumOr(RuleRole.entries.toTypedArray(), item.optString("role"), RuleRole.FILTER),
             priority = item.optInt("priority", 0),
-            createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+            createdAt = item.optLong("createdAt", 0L),
         )
     }
 
     private fun ruleToJson(rule: Rule): JSONObject {
-        val o = JSONObject()
-        o.put("id", rule.id)
-        o.put("enabled", rule.enabled)
-        o.put("name", rule.name)
-        if (rule.packageName == null) o.put("packageName", JSONObject.NULL) else o.put("packageName", rule.packageName)
-        o.put("mode", rule.mode.name)
-        o.put("pattern", rule.pattern)
-        o.put("ignoreCase", rule.ignoreCase)
-        o.put("action", rule.action.name)
-        o.put("replacement", rule.replacement)
-        o.put("role", rule.role.name)
-        o.put("priority", rule.priority)
-        o.put("createdAt", rule.createdAt)
-        return o
+        val obj = JSONObject()
+        obj.put("id", rule.id)
+        obj.put("enabled", rule.enabled)
+        obj.put("name", rule.name)
+        obj.put("packageName", rule.packageName ?: JSONObject.NULL)
+        obj.put("mode", rule.mode.name)
+        obj.put("pattern", rule.pattern)
+        obj.put("ignoreCase", rule.ignoreCase)
+        obj.put("action", rule.action.name)
+        obj.put("replacement", rule.replacement)
+        obj.put("role", rule.role.name)
+        obj.put("priority", rule.priority)
+        obj.put("createdAt", rule.createdAt)
+        return obj
     }
 
-    private fun jsonStringList(arr: JSONArray?): List<String> {
-        if (arr == null) return emptyList()
-        val out = ArrayList<String>(arr.length())
-        for (i in 0 until arr.length()) {
-            val s = arr.optString(i)
-            if (s.isNotBlank()) out.add(s)
+    private fun nullable(item: JSONObject, key: String): String? {
+        if (!item.has(key) || item.isNull(key)) return null
+        return item.optString(key).trim().ifBlank { null }
+    }
+
+    private fun readStrings(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val out = LinkedHashSet<String>()
+        for (i in 0 until array.length()) {
+            val value = array.optString(i).trim()
+            if (value.isNotEmpty()) out.add(value)
         }
-        return out
+        return out.toList()
+    }
+
+    private fun <T : Enum<T>> enumOr(values: Array<T>, name: String?, fallback: T): T {
+        if (name.isNullOrBlank()) return fallback
+        return values.firstOrNull { it.name == name } ?: fallback
     }
 }
