@@ -13,14 +13,28 @@
       "enabled": true,
       "name": "Коды подтверждения",
       "packageName": null,
-      "mode": "REGEX",
-      "pattern": "\\b\\d{4,8}\\b",
-      "ignoreCase": false,
+      "mode": "CONTAINS",
+      "pattern": "код",
+      "ignoreCase": true,
       "action": "BLOCK",
       "replacement": "",
       "role": "FILTER",
       "priority": 10,
-      "createdAt": 1765760000000
+      "createdAt": 1
+    },
+    {
+      "id": "downloads",
+      "enabled": true,
+      "name": "Загрузки только в журнал",
+      "packageName": null,
+      "mode": "STARTS_WITH",
+      "pattern": "Скачивание",
+      "ignoreCase": false,
+      "action": "LOG_ONLY",
+      "replacement": "",
+      "role": "FILTER",
+      "priority": 5,
+      "createdAt": 2
     }
   ]
 }

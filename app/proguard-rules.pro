@@ -3,6 +3,4 @@
 -keep class ru.nickstokes215.toastnotificationsblocker.model.** { *; }
 -keep class ru.nickstokes215.toastnotificationsblocker.engine.** { *; }
 -keep class ru.nickstokes215.toastnotificationsblocker.codec.** { *; }
--keepclassmembers class * {
-    @de.robv.android.xposed.* <methods>;
-}
+-dontwarn de.robv.android.xposed.**
