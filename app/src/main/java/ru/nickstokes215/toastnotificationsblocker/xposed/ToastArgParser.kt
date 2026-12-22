@@ -7,7 +7,7 @@ import ru.nickstokes215.toastnotificationsblocker.model.ToastKind
 import java.lang.reflect.Modifier
 
 object ToastArgParser {
-    private val PACKAGE = Regex("""^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$""")
+    private val PACKAGE = Regex("""^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$""")
     private const val MAX_NODES = 48
 
     data class Parsed(
