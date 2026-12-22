@@ -3,189 +3,248 @@ package ru.nickstokes215.toastnotificationsblocker.ui
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.Manifest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import ru.nickstokes215.toastnotificationsblocker.Ids
 import ru.nickstokes215.toastnotificationsblocker.ipc.ModuleProbe
+import ru.nickstokes215.toastnotificationsblocker.ipc.ModuleStatus
 import ru.nickstokes215.toastnotificationsblocker.ipc.RootBridge
-import ru.nickstokes215.toastnotificationsblocker.model.BlockerConfig
+import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.Rule
-import ru.nickstokes215.toastnotificationsblocker.model.ToastEvent
+import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
+import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
 import ru.nickstokes215.toastnotificationsblocker.store.Repository
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.ThemeMode
+import ru.nickstokes215.toastnotificationsblocker.R
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.UiPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.util.UUID
 
-data class AppRow(
+data class AppInfo(
     val packageName: String,
     val label: String,
     val system: Boolean,
 )
 
 class BlockerViewModel(app: Application) : AndroidViewModel(app) {
+    private val strings = app.resources
     private val repo = Repository.get(app)
+    val config = repo.config
+    val logs = repo.logs
+    val rootAvailable = repo.rootAvailable
 
-    val config: StateFlow<BlockerConfig> = repo.config
-    val logs: StateFlow<List<ToastEvent>> = repo.logs
-    val rootAvailable: StateFlow<Boolean?> = repo.rootAvailable
+    private val _status = MutableStateFlow(ModuleProbe.read(app))
+    val status = _status.asStateFlow()
 
-    private val _packagesAllowed = MutableStateFlow(canQueryPackages())
-    val packagesAllowed: StateFlow<Boolean> = _packagesAllowed.asStateFlow()
+    private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
+    val apps = _apps.asStateFlow()
 
-    private val _apps = MutableStateFlow<List<AppRow>>(emptyList())
-    val apps: StateFlow<List<AppRow>> = _apps.asStateFlow()
+    private val _packagesAllowed = MutableStateFlow(false)
+    val packagesAllowed = _packagesAllowed.asStateFlow()
 
-    private val _moduleActive = MutableStateFlow(false)
-    val moduleActive: StateFlow<Boolean> = _moduleActive.asStateFlow()
+    private val _theme = MutableStateFlow(UiPrefs.read(app))
+    val theme = _theme.asStateFlow()
 
-    private val _moduleDiag = MutableStateFlow("")
-    val moduleDiag: StateFlow<String> = _moduleDiag.asStateFlow()
-
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages = _messages.asSharedFlow()
 
     init {
-        reloadApps()
-        refreshModuleStatus()
         viewModelScope.launch(Dispatchers.IO) {
+            refreshAccess()
+            _apps.value = loadApps()
+            repo.requestDump()
             repo.pullFromRoot()
+        }
+    }
+
+    fun refreshStatus() {
+        val wasAllowed = _packagesAllowed.value
+        _status.value = ModuleProbe.read(getApplication())
+        refreshAccess()
+        if (_packagesAllowed.value && (!wasAllowed || _apps.value.isEmpty())) {
+            viewModelScope.launch(Dispatchers.IO) { _apps.value = loadApps() }
         }
     }
 
     fun reloadApps() {
         viewModelScope.launch(Dispatchers.IO) {
-            val allowed = canQueryPackages()
-            _packagesAllowed.value = allowed
-            if (!allowed) {
-                _apps.value = emptyList()
-                return@launch
-            }
-            val pm = getApplication<Application>().packageManager
-            val rows = try {
-                pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                    .map { info ->
-                        val label = try {
-                            pm.getApplicationLabel(info).toString()
-                        } catch (_: Throwable) {
-                            info.packageName
-                        }
-                        val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                        AppRow(info.packageName, label, system)
-                    }
-                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
-            } catch (_: Throwable) {
-                emptyList()
-            }
-            _apps.value = rows
+            refreshAccess()
+            _apps.value = loadApps()
         }
     }
 
-    fun refreshModuleStatus() {
+    fun sync() {
         viewModelScope.launch(Dispatchers.IO) {
-            val status = ModuleProbe.read(getApplication())
-            _moduleActive.value = status.active
-            _moduleDiag.value = status.diag
+            repo.requestDump()
+            val root = repo.pullFromRoot()
+            _messages.emit(if (root) strings.getString(R.string.msg_log_root) else strings.getString(R.string.msg_log_dump))
+            refreshStatus()
         }
     }
 
-    fun upsertRule(rule: Rule) {
-        repo.upsertRule(rule)
-    }
+    fun upsertRule(rule: Rule) = repo.upsertRule(rule)
 
-    fun deleteRule(id: String) {
-        repo.deleteRule(id)
-    }
+    fun deleteRule(id: String) = repo.deleteRule(id)
 
-    fun setRuleEnabled(id: String, enabled: Boolean) {
-        repo.setRuleEnabled(id, enabled)
-    }
+    fun setRuleEnabled(id: String, enabled: Boolean) = repo.setRuleEnabled(id, enabled)
 
-    fun setAppBlocked(packageName: String, blocked: Boolean) {
-        repo.setAppBlocked(packageName, blocked)
-    }
+    fun setAppBlocked(packageName: String, blocked: Boolean) = repo.setAppBlocked(packageName, blocked)
 
-    fun setWhitelisted(packageName: String, allow: Boolean) {
-        repo.setWhitelisted(packageName, allow)
-    }
+    fun setWhitelisted(packageName: String, allow: Boolean) = repo.setWhitelisted(packageName, allow)
 
-    fun setLogLimit(limit: Int) {
-        repo.setLogLimit(limit)
-    }
+    fun setLogLimit(limit: Int) = repo.setLogLimit(limit)
 
-    fun setVerbose(verbose: Boolean) {
-        repo.setVerbose(verbose)
-    }
+    fun setVerbose(verbose: Boolean) = repo.setVerbose(verbose)
 
     fun clearLogs() {
         repo.clearLogs()
-        _message.value = "cleared"
-    }
-
-    fun consumeMessage() {
-        _message.value = null
+        tell(strings.getString(R.string.msg_log_cleared))
     }
 
     fun exportJson(): String = repo.exportJson()
 
     fun importJson(raw: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                repo.importJson(raw)
-                _message.value = "imported"
-            } catch (t: Throwable) {
-                _message.value = "import_failed"
-            }
+        try {
+            repo.importJson(raw)
+            tell(strings.getString(R.string.msg_imported))
+        } catch (t: Throwable) {
+            tell(t.message ?: strings.getString(R.string.msg_bad_json))
         }
     }
 
-    fun requestDump() {
-        repo.requestDump()
-        viewModelScope.launch(Dispatchers.IO) {
-            kotlinx.coroutines.delay(400)
-            repo.pullFromRoot()
-            refreshModuleStatus()
-        }
+    fun quickBlockText(packageName: String, text: String) {
+        if (text.isBlank()) return
+        repo.upsertRule(
+            Rule(
+                id = UUID.randomUUID().toString(),
+                enabled = true,
+                name = text.take(48),
+                packageName = packageName,
+                mode = MatchMode.EQUALS,
+                pattern = text,
+                ignoreCase = false,
+                action = RuleAction.BLOCK,
+                replacement = "",
+                role = RuleRole.FILTER,
+                priority = 50,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+        tell(strings.getString(R.string.msg_text_blocked, packageName))
     }
 
-    fun publishConfig() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val ok = repo.publishRootConfig()
-            _message.value = if (ok) "published" else "publish_failed"
+    fun quickAllowText(packageName: String, text: String, mode: MatchMode) {
+        if (text.isBlank()) return
+        val existing = config.value.rules.firstOrNull { rule ->
+            rule.role == RuleRole.EXCEPTION &&
+                rule.packageName == packageName &&
+                rule.pattern == text &&
+                rule.mode == mode
         }
+        if (existing != null) {
+            if (!existing.enabled) setRuleEnabled(existing.id, true)
+            tell(strings.getString(R.string.msg_already_allowed, packageName))
+            return
+        }
+        repo.upsertRule(
+            Rule(
+                id = UUID.randomUUID().toString(),
+                enabled = true,
+                name = strings.getString(R.string.allow_named, text.take(40)),
+                packageName = packageName,
+                mode = mode,
+                pattern = text,
+                ignoreCase = true,
+                action = RuleAction.BLOCK,
+                replacement = "",
+                role = RuleRole.EXCEPTION,
+                priority = 80,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+        tell(strings.getString(R.string.msg_text_allowed))
+    }
+
+    fun liftPackageBlock(packageName: String) {
+        repo.setAppBlocked(packageName, false)
+        if (isSystemSurface(packageName)) {
+            repo.setAppBlocked("android", false)
+            repo.setAppBlocked("com.android.systemui", false)
+            repo.setAppBlocked("com.oplus.systemui", false)
+        }
+        tell(strings.getString(R.string.msg_package_lifted, packageName))
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        _theme.value = mode
+        UiPrefs.write(getApplication(), mode)
     }
 
     fun restartPackage(packageName: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val ok = RootBridge.restartPackage(packageName)
-            _message.value = if (ok) "restarted" else "restart_failed"
-        }
-    }
-
-    fun restartSystemServer() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val ok = RootBridge.restartSystemServer()
-            _message.value = if (ok) "restarted" else "restart_failed"
+            tell(if (ok) strings.getString(R.string.msg_restart_pkg, packageName) else strings.getString(R.string.msg_restart_pkg_fail, packageName))
         }
     }
 
     fun restartSystemUi() {
         viewModelScope.launch(Dispatchers.IO) {
             val ok = RootBridge.restartSystemUi()
-            _message.value = if (ok) "restarted" else "restart_failed"
+            tell(if (ok) strings.getString(R.string.msg_systemui) else strings.getString(R.string.msg_systemui_fail))
         }
     }
 
-    private fun canQueryPackages(): Boolean {
+    fun restartSystemServer() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = RootBridge.restartSystemServer()
+            tell(if (ok) strings.getString(R.string.msg_server) else strings.getString(R.string.msg_server_fail))
+        }
+    }
+
+    fun quickBlockApp(packageName: String) {
+        repo.setAppBlocked(packageName, true)
+        tell(strings.getString(R.string.msg_app_blocked, packageName))
+    }
+
+    fun labelOf(packageName: String): String {
+        return _apps.value.firstOrNull { it.packageName == packageName }?.label ?: packageName
+    }
+
+    private fun isSystemSurface(packageName: String): Boolean {
+        val value = packageName.lowercase()
+        return value == "android" || value == "com.android.systemui" || value == "com.oplus.systemui"
+    }
+
+    private fun tell(text: String) {
+        viewModelScope.launch { _messages.emit(text) }
+    }
+
+    private fun refreshAccess() {
+        val granted = getApplication<Application>().checkSelfPermission(Manifest.permission.QUERY_ALL_PACKAGES) ==
+            PackageManager.PERMISSION_GRANTED
+        _packagesAllowed.value = granted
+    }
+
+    private fun loadApps(): List<AppInfo> {
+        if (!_packagesAllowed.value) return emptyList()
         val pm = getApplication<Application>().packageManager
         return try {
-            pm.getInstalledApplications(0).isNotEmpty()
+            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
+                .map { info ->
+                    AppInfo(
+                        packageName = info.packageName,
+                        label = info.loadLabel(pm)?.toString()?.ifBlank { info.packageName } ?: info.packageName,
+                        system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                    )
+                }
+                .sortedBy { it.label.lowercase() }
         } catch (_: Throwable) {
-            false
+            emptyList()
         }
     }
 }
