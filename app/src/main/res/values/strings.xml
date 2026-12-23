@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Toast notifications blocker</string>
-    <string name="xposed_description">Blocks and filters Android toasts by package and text. Built for Android 15 and OxygenOS 15.</string>
+    <string name="xposed_description">Выборочная блокировка, замена и логирование всплывающих toast-уведомлений.</string>
 
     <string name="tab_log">Log</string>
     <string name="tab_rules">Rules</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Toast notifications blocker</string>
-    <string name="xposed_description">Перехват Toast на Android 15 и OxygenOS 15, правила по пакету и тексту.</string>
+    <string name="xposed_description">Выборочная блокировка, замена и логирование всплывающих toast-уведомлений.</string>
 
     <string name="tab_log">Журнал</string>
     <string name="tab_rules">Правила</string>
