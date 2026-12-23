@@ -6,6 +6,14 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 object RootBridge {
+    private val binaries = arrayOf(
+        "su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/debug_ramdisk/su",
+    )
+
     fun publishConfig(source: File): Boolean {
         val path = source.absolutePath
         if (path.contains('\'') || path.contains('\n') || path.contains('"')) return false
@@ -30,16 +38,12 @@ object RootBridge {
             append(Ids.CONFIG_FILE)
             append(" || true)")
         }
-        return exec("su", script, 4)?.exitCode == 0
+        return runSu(script)
     }
 
     private fun runSu(script: String): Boolean {
-        val binaries = arrayOf("su", "/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su")
-        for (binary in binaries) {
-            val result = exec(binary, script, 3) ?: continue
-            if (result.exitCode == 0) return true
-        }
-        return false
+        val result = runSuResult(script, 4) ?: return false
+        return result.exitCode == 0
     }
 
     fun restartSystemUi(): Boolean = runSu(
@@ -59,11 +63,19 @@ object RootBridge {
     }
 
     fun readSystemLog(): String? {
-        val result = exec("su", "cat ${Ids.LOG_FILE}", 4) ?: return null
+        val result = runSuResult("cat ${Ids.LOG_FILE}", 4) ?: return null
         if (result.exitCode != 0) return null
         val body = result.output.trim()
         if (!body.startsWith("[")) return null
         return body
+    }
+
+    private fun runSuResult(script: String, timeoutSec: Long): SuResult? {
+        for (binary in binaries) {
+            val result = exec(binary, script, timeoutSec) ?: continue
+            if (result.exitCode == 0) return result
+        }
+        return null
     }
 
     private fun exec(binary: String, command: String, timeoutSec: Long): SuResult? {
