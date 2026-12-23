@@ -49,7 +49,7 @@ fun LogScreen(vm: BlockerViewModel) {
     val filtered = logs.filter { event ->
         val hay = "${event.packageName} ${event.text} ${vm.labelOf(event.packageName)}".lowercase()
         (query.isBlank() || hay.contains(query.trim().lowercase())) &&
-            (!onlyBlocked || event.status == ToastStatus.BLOCKED || event.status == ToastStatus.REPLACED)
+            (!onlyBlocked || event.status != ToastStatus.PASSED)
     }
     Column(Modifier.fillMaxSize()) {
         Row(
