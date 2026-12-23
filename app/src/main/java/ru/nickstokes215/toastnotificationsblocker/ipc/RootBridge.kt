@@ -1,86 +1,107 @@
 package ru.nickstokes215.toastnotificationsblocker.ipc
 
-import java.io.BufferedReader
+import ru.nickstokes215.toastnotificationsblocker.Ids
 import java.io.File
-import java.io.InputStreamReader
-import java.nio.charset.StandardCharsets
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
-/**
- * Root-мост: публикация конфига в /data/system и чтение системного журнала.
- * Перебирает распространённые пути к su (Magisk, KernelSU, APatch и т.д.).
- */
 object RootBridge {
-    private val suBinaries = listOf(
+    private val binaries = arrayOf(
         "su",
-        "/system/xbin/su",
         "/system/bin/su",
+        "/system/xbin/su",
         "/sbin/su",
-        "/data/local/tmp/su",
-        "/system/xbin/magisk",
         "/debug_ramdisk/su",
-        "/debug_ramdisk/magisk",
     )
 
-    data class SuResult(
-        val exitCode: Int,
-        val stdout: String,
-        val stderr: String,
-    )
-
-    fun runSuResult(script: String): SuResult {
-        var lastError = ""
-        for (bin in suBinaries) {
-            try {
-                val pb = ProcessBuilder(bin, "-c", script)
-                pb.redirectErrorStream(false)
-                val process = pb.start()
-                val stdout = process.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
-                val stderr = process.errorStream.bufferedReader(StandardCharsets.UTF_8).readText()
-                val code = process.waitFor()
-                if (code == 0 || stdout.isNotBlank()) {
-                    return SuResult(code, stdout, stderr)
-                }
-                lastError = stderr.ifBlank { "exit $code" }
-            } catch (t: Throwable) {
-                lastError = t.message ?: t.toString()
-            }
+    fun publishConfig(source: File): Boolean {
+        val path = source.absolutePath
+        if (path.contains('\'') || path.contains('\n') || path.contains('"')) return false
+        val script = buildString {
+            append("mkdir -p ")
+            append(Ids.SYSTEM_DIR)
+            append(" && cp '")
+            append(path)
+            append("' ")
+            append(Ids.CONFIG_FILE)
+            append(" && chown system:system ")
+            append(Ids.SYSTEM_DIR)
+            append(' ')
+            append(Ids.CONFIG_FILE)
+            append(" && chmod 755 ")
+            append(Ids.SYSTEM_DIR)
+            append(" && chmod 644 ")
+            append(Ids.CONFIG_FILE)
+            append(" && (chcon u:object_r:system_data_file:s0 ")
+            append(Ids.SYSTEM_DIR)
+            append(' ')
+            append(Ids.CONFIG_FILE)
+            append(" || true)")
         }
-        return SuResult(-1, "", lastError)
+        return runSu(script)
     }
 
-    fun publishConfig(json: String, targetPath: String = "/data/system/toast_blocker_config.json"): Boolean {
-        val escaped = json.replace("'", "'\"'\"'")
-        val script = """
-            mkdir -p /data/system
-            printf '%s' '$escaped' > '$targetPath'
-            chmod 644 '$targetPath'
-            chown system:system '$targetPath' 2>/dev/null || true
-        """.trimIndent()
-        val result = runSuResult(script)
+    private fun runSu(script: String): Boolean {
+        val result = runSuResult(script, 4) ?: return false
         return result.exitCode == 0
     }
 
-    fun readSystemLog(logPath: String = "/data/system/toast_blocker_log.jsonl", maxLines: Int = 500): String {
-        val script = """
-            if [ -f '$logPath' ]; then
-              tail -n $maxLines '$logPath' 2>/dev/null || cat '$logPath' 2>/dev/null
-            fi
-        """.trimIndent()
-        return runSuResult(script).stdout
-    }
+    fun restartSystemUi(): Boolean = runSu(
+        "killall com.android.systemui >/dev/null 2>&1 || kill -9 \$(pidof com.android.systemui) >/dev/null 2>&1",
+    )
+
+    fun restartSystemServer(): Boolean = runSu(
+        "killall system_server >/dev/null 2>&1 || kill -9 \$(pidof system_server) >/dev/null 2>&1",
+    )
 
     fun restartPackage(packageName: String): Boolean {
-        val script = "am force-stop $packageName; sleep 0.3; am start -n $packageName/.MainActivity 2>/dev/null || true"
-        return runSuResult(script).exitCode == 0
+        if (packageName == "android" || packageName == "com.android.systemui" || packageName == "com.oplus.systemui") {
+            return false
+        }
+        if (!packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))) return false
+        return runSu("am force-stop $packageName")
     }
 
-    fun restartSystemServer(): Boolean {
-        val script = "setprop ctl.restart zygote"
-        return runSuResult(script).exitCode == 0
+    fun readSystemLog(): String? {
+        val result = runSuResult("cat ${Ids.LOG_FILE}", 4) ?: return null
+        if (result.exitCode != 0) return null
+        val body = result.output.trim()
+        if (!body.startsWith("[")) return null
+        return body
     }
 
-    fun restartSystemUi(): Boolean {
-        val script = "killall com.android.systemui 2>/dev/null || pkill -f com.android.systemui || true"
-        return runSuResult(script).exitCode == 0
+    private fun runSuResult(script: String, timeoutSec: Long): SuResult? {
+        for (binary in binaries) {
+            val result = exec(binary, script, timeoutSec) ?: continue
+            if (result.exitCode == 0) return result
+        }
+        return null
     }
+
+    private fun exec(binary: String, command: String, timeoutSec: Long): SuResult? {
+        return try {
+            val process = ProcessBuilder(binary, "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            val task = FutureTask {
+                process.inputStream.bufferedReader().use { it.readText() }
+            }
+            val reader = Thread(task, "toast-blocker-su")
+            reader.isDaemon = true
+            reader.start()
+            val finished = process.waitFor(timeoutSec, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                reader.join(200)
+                return null
+            }
+            reader.join(1000)
+            val output = if (task.isDone) task.get() else ""
+            SuResult(process.exitValue(), output)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private data class SuResult(val exitCode: Int, val output: String)
 }

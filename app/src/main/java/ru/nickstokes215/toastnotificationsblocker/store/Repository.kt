@@ -5,190 +5,315 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.UserManager
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import ru.nickstokes215.toastnotificationsblocker.Ids
+import ru.nickstokes215.toastnotificationsblocker.codec.ConfigJson
+import ru.nickstokes215.toastnotificationsblocker.ipc.RootBridge
+import ru.nickstokes215.toastnotificationsblocker.model.BlockerConfig
+import ru.nickstokes215.toastnotificationsblocker.model.Rule
+import ru.nickstokes215.toastnotificationsblocker.model.ToastEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import ru.nickstokes215.toastnotificationsblocker.Ids
-import ru.nickstokes215.toastnotificationsblocker.codec.ConfigJson
-import ru.nickstokes215.toastnotificationsblocker.engine.CompiledConfig
-import ru.nickstokes215.toastnotificationsblocker.engine.RuleEngine
-import ru.nickstokes215.toastnotificationsblocker.ipc.RootBridge
-import ru.nickstokes215.toastnotificationsblocker.model.BlockerConfig
-import ru.nickstokes215.toastnotificationsblocker.model.LogEntry
-import ru.nickstokes215.toastnotificationsblocker.model.Rule
-import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
 import java.io.File
-import java.util.UUID
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicLong
 
-class Repository private constructor(private val context: Context) {
+class Repository private constructor(private val app: Context) {
+    private val storage = app.createDeviceProtectedStorageContext()
+    private val logFile = File(storage.filesDir, Ids.LOG_NAME)
+    private val lock = Any()
+    private val rootPublish = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "toast-blocker-root").apply { isDaemon = true }
+    }
+    @Volatile private var publishedVersion = Long.MIN_VALUE
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences(Ids.PREFS, Context.MODE_PRIVATE)
+    private val _config = MutableStateFlow(readConfig())
+    private val _logs = MutableStateFlow(readLogs())
+    private val _root = MutableStateFlow<Boolean?>(null)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mutex = Mutex()
-
-    private val _config = MutableStateFlow(loadConfig())
     val config: StateFlow<BlockerConfig> = _config.asStateFlow()
+    val logs: StateFlow<List<ToastEvent>> = _logs.asStateFlow()
+    val rootAvailable: StateFlow<Boolean?> = _root.asStateFlow()
 
-    private val _log = MutableStateFlow<List<LogEntry>>(emptyList())
-    val log: StateFlow<List<LogEntry>> = _log.asStateFlow()
+    fun token(): String = _config.value.token
 
-    private val _compiled = MutableStateFlow(RuleEngine.compile(_config.value))
-    val compiled: StateFlow<CompiledConfig> = _compiled.asStateFlow()
-
-    // Single-thread executor + version guard to avoid race on root publish.
-    private val rootPublishExecutor = Executors.newSingleThreadExecutor()
-    private val publishedVersion = AtomicLong(0)
-
-    init {
-        scope.launch {
-            refreshLog()
-            publishConfig(_config.value)
+    fun update(block: (BlockerConfig) -> BlockerConfig) {
+        synchronized(lock) {
+            val current = _config.value
+            val edited = block(current)
+            val next = edited.copy(
+                schema = 1,
+                version = current.version + 1,
+                updatedAt = System.currentTimeMillis(),
+                logLimit = edited.logLimit.coerceIn(20, 1000),
+            )
+            _config.value = next
+            if (_logs.value.size > next.logLimit) {
+                val trimmed = _logs.value.take(next.logLimit)
+                _logs.value = trimmed
+                writeLogs(trimmed)
+            }
+            persist(next)
         }
     }
 
-    fun loadConfig(): BlockerConfig {
-        val raw = prefs.getString(Ids.KEY_CONFIG, null)
-        return if (raw.isNullOrBlank()) {
-            ConfigJson.defaultConfig()
-        } else {
-            try {
-                ConfigJson.parse(raw)
-            } catch (_: Throwable) {
-                ConfigJson.defaultConfig()
-            }
+    fun upsertRule(rule: Rule) {
+        update { current ->
+            val without = current.rules.filterNot { it.id == rule.id }
+            current.copy(rules = listOf(rule) + without)
         }
     }
 
-    fun saveConfig(config: BlockerConfig) {
-        scope.launch {
-            mutex.withLock {
-                val next = config.copy(version = config.version + 1)
-                val json = ConfigJson.stringify(next)
-                prefs.edit().putString(Ids.KEY_CONFIG, json).apply()
-                _config.value = next
-                _compiled.value = RuleEngine.compile(next)
-                publishConfig(next)
-            }
+    fun deleteRule(id: String) {
+        update { current -> current.copy(rules = current.rules.filterNot { it.id == id }) }
+    }
+
+    fun setRuleEnabled(id: String, enabled: Boolean) {
+        update { current ->
+            current.copy(rules = current.rules.map { if (it.id == id) it.copy(enabled = enabled) else it })
         }
     }
 
-    private fun publishConfig(config: BlockerConfig) {
-        val version = config.version
-        rootPublishExecutor.execute {
-            if (version <= publishedVersion.get()) return@execute
-            val json = ConfigJson.stringify(config)
-            val ok = RootBridge.publishConfig(json)
-            if (ok) {
-                publishedVersion.set(version)
+    fun setAppBlocked(packageName: String, blocked: Boolean) {
+        update { current ->
+            val blocks = current.appBlocks.toMutableSet()
+            val white = current.whitelist.toMutableSet()
+            if (blocked) {
+                blocks.add(packageName)
+                white.remove(packageName)
+            } else {
+                blocks.remove(packageName)
             }
-            Log.d(TAG, "publishConfig v=$version ok=$ok")
+            current.copy(appBlocks = blocks.toList(), whitelist = white.toList())
+        }
+    }
+
+    fun setWhitelisted(packageName: String, allow: Boolean) {
+        update { current ->
+            val blocks = current.appBlocks.toMutableSet()
+            val white = current.whitelist.toMutableSet()
+            if (allow) {
+                white.add(packageName)
+                blocks.remove(packageName)
+            } else {
+                white.remove(packageName)
+            }
+            current.copy(appBlocks = blocks.toList(), whitelist = white.toList())
+        }
+    }
+
+    fun setLogLimit(limit: Int) {
+        update { it.copy(logLimit = limit.coerceIn(20, 1000)) }
+    }
+
+    fun setVerbose(verbose: Boolean) {
+        update { it.copy(verbose = verbose) }
+    }
+
+    fun importJson(raw: String) {
+        val parsed = ConfigJson.parse(raw, keepToken = _config.value.token)
+        update { parsed.copy(token = parsed.token.ifBlank { it.token }) }
+    }
+
+    fun exportJson(): String = ConfigJson.toJson(_config.value)
+
+    fun clearLogs() {
+        synchronized(lock) {
+            _logs.value = emptyList()
+            writeLogs(emptyList())
+        }
+    }
+
+    fun append(event: ToastEvent) {
+        synchronized(lock) {
+            val merged = merge(_logs.value, listOf(event), _config.value.logLimit)
+            _logs.value = merged
+            writeLogs(merged)
+        }
+    }
+
+    fun mergeEvents(events: List<ToastEvent>) {
+        if (events.isEmpty()) return
+        synchronized(lock) {
+            val merged = merge(_logs.value, events, _config.value.logLimit)
+            _logs.value = merged
+            writeLogs(merged)
         }
     }
 
     fun requestDump() {
         try {
-            val intent = Intent(Ids.ACTION_DUMP).apply {
-                setPackage("android")
-            }
-            context.sendBroadcast(intent)
+            app.sendBroadcast(
+                Intent(Ids.ACTION_REQUEST_DUMP)
+                    .setPackage("android")
+                    .putExtra("token", _config.value.token),
+            )
         } catch (t: Throwable) {
-            Log.w(TAG, "requestDump failed", t)
+            Log.w(TAG, "dump request failed", t)
         }
     }
 
-    fun refreshLog() {
-        scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                RootBridge.readSystemLog()
+    fun pullFromRoot(): Boolean {
+        val raw = RootBridge.readSystemLog()
+        if (raw == null) {
+            if (_root.value == null) _root.value = false
+            return false
+        }
+        _root.value = true
+        return try {
+            mergeEvents(ConfigJson.parseEvents(raw))
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "root log parse", t)
+            false
+        }
+    }
+
+    fun publishRootConfig(): Boolean {
+        val json = ConfigJson.toJson(_config.value)
+        val tmp = File(app.cacheDir, "tb-config.json")
+        tmp.writeText(json)
+        val ok = RootBridge.publishConfig(tmp)
+        _root.value = ok || _root.value == true
+        return ok
+    }
+
+    private fun readConfig(): BlockerConfig {
+        val raw = readPrefs()
+        if (raw.isNullOrBlank()) {
+            val created = ConfigJson.empty()
+            persist(created)
+            return created
+        }
+        return try {
+            ConfigJson.parse(raw)
+        } catch (t: Throwable) {
+            Log.e(TAG, "config parse", t)
+            val created = ConfigJson.empty()
+            persist(created)
+            created
+        }
+    }
+
+    private fun readPrefs(): String? {
+        for (ctx in contexts()) {
+            for (mode in intArrayOf(Context.MODE_PRIVATE, Context.MODE_WORLD_READABLE)) {
+                try {
+                    val value = ctx.getSharedPreferences(Ids.PREFS, mode).getString(Ids.KEY_JSON, null)
+                    if (!value.isNullOrBlank()) return value
+                } catch (_: Throwable) {
+                }
             }
-            val entries = parseLog(text)
-            _log.value = entries
         }
+        return null
     }
 
-    private fun parseLog(text: String): List<LogEntry> {
-        if (text.isBlank()) return emptyList()
-        val list = mutableListOf<LogEntry>()
-        for (line in text.lineSequence()) {
-            if (line.isBlank()) continue
+    private fun persist(config: BlockerConfig) {
+        val json = ConfigJson.toJson(config)
+        for (ctx in contexts()) {
+            writePrefs(ctx, json, config.version)
+            relax(ctx)
+        }
+        try {
+            val copy = File(storage.filesDir, "config.json")
+            copy.writeText(json)
+        } catch (t: Throwable) {
+            Log.w(TAG, "config file", t)
+        }
+        val snapshotVersion = config.version
+        rootPublish.execute {
+            if (snapshotVersion < publishedVersion) return@execute
             try {
-                val o = JSONObject(line)
-                list.add(
-                    LogEntry(
-                        id = o.optString("id", UUID.randomUUID().toString()),
-                        ts = o.optLong("ts", 0L),
-                        packageName = o.optString("pkg", "unknown"),
-                        text = o.optString("text", null),
-                        status = try {
-                            ToastStatus.valueOf(o.optString("status", "OBSERVED"))
-                        } catch (_: Throwable) {
-                            ToastStatus.OBSERVED
-                        },
-                        ruleId = o.optString("ruleId", null),
-                        ruleName = o.optString("ruleName", null),
-                        reason = o.optString("reason", null),
-                    )
-                )
-            } catch (_: Throwable) {
-                // skip bad line
+                val tmp = File(app.cacheDir, "tb-config.json")
+                tmp.writeText(json)
+                val ok = RootBridge.publishConfig(tmp)
+                if (ok) {
+                    if (snapshotVersion > publishedVersion) publishedVersion = snapshotVersion
+                    _root.value = true
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "root publish", t)
             }
         }
-        return list.sortedByDescending { it.ts }.take(500)
     }
 
-    fun addRule(rule: Rule) {
-        val cur = _config.value
-        saveConfig(cur.copy(rules = cur.rules + rule))
-    }
-
-    fun updateRule(rule: Rule) {
-        val cur = _config.value
-        saveConfig(cur.copy(rules = cur.rules.map { if (it.id == rule.id) rule else it }))
-    }
-
-    fun removeRule(id: String) {
-        val cur = _config.value
-        saveConfig(cur.copy(rules = cur.rules.filter { it.id != id }))
-    }
-
-    fun setWhitelist(packages: List<String>) {
-        val cur = _config.value
-        saveConfig(cur.copy(whitelist = packages))
-    }
-
-    fun setAppBlocks(packages: List<String>) {
-        val cur = _config.value
-        saveConfig(cur.copy(appBlocks = packages))
-    }
-
-    fun clearLog() {
-        scope.launch {
-            RootBridge.runSuResult("truncate -s 0 /data/system/toast_blocker_log.jsonl 2>/dev/null || : > /data/system/toast_blocker_log.jsonl")
-            _log.value = emptyList()
+    private fun writePrefs(ctx: Context, json: String, version: Long) {
+        for (mode in intArrayOf(Context.MODE_PRIVATE, Context.MODE_WORLD_READABLE)) {
+            try {
+                prefs(ctx, mode).edit()
+                    .putString(Ids.KEY_JSON, json)
+                    .putLong(Ids.KEY_VERSION, version)
+                    .commit()
+            } catch (_: Throwable) {
+            }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun prefs(ctx: Context, mode: Int): SharedPreferences {
+        return ctx.getSharedPreferences(Ids.PREFS, mode)
+    }
+
+    private fun relax(ctx: Context) {
+        try {
+            val data = File(ctx.applicationInfo.dataDir)
+            data.setExecutable(true, false)
+            val dir = File(data, "shared_prefs")
+            dir.setExecutable(true, false)
+            dir.setReadable(true, false)
+            File(dir, "${Ids.PREFS}.xml").setReadable(true, false)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun contexts(): List<Context> {
+        val out = ArrayList<Context>(2)
+        out.add(storage)
+        val unlocked = try {
+            app.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true
+        } catch (_: Throwable) {
+            true
+        }
+        if (unlocked) out.add(app)
+        return out
+    }
+
+    private fun readLogs(): List<ToastEvent> {
+        return try {
+            if (!logFile.exists()) emptyList() else ConfigJson.parseEvents(logFile.readText())
+        } catch (t: Throwable) {
+            Log.e(TAG, "log read", t)
+            emptyList()
+        }
+    }
+
+    private fun writeLogs(events: List<ToastEvent>) {
+        try {
+            val tmp = File(storage.filesDir, "${Ids.LOG_NAME}.tmp")
+            tmp.writeText(ConfigJson.eventsToJson(events))
+            if (logFile.exists()) logFile.delete()
+            if (!tmp.renameTo(logFile)) {
+                logFile.writeText(tmp.readText())
+                tmp.delete()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "log write", t)
+        }
+    }
+
+    private fun merge(current: List<ToastEvent>, incoming: List<ToastEvent>, limit: Int): List<ToastEvent> {
+        val map = LinkedHashMap<Long, ToastEvent>()
+        for (event in current) map[event.id] = event
+        for (event in incoming) map[event.id] = event
+        return map.values.sortedByDescending { it.timestamp }.take(limit)
     }
 
     companion object {
-        private const val TAG = "TNB.Repo"
-
-        @Volatile
-        private var instance: Repository? = null
+        private const val TAG = "ToastBlocker"
+        @Volatile private var instance: Repository? = null
 
         fun get(context: Context): Repository {
-            return instance ?: synchronized(this) {
+            instance?.let { return it }
+            return synchronized(this) {
                 instance ?: Repository(context.applicationContext).also { instance = it }
             }
         }

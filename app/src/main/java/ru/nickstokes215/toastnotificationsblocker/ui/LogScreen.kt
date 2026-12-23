@@ -3,6 +3,7 @@ package ru.nickstokes215.toastnotificationsblocker.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,15 +12,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,187 +26,163 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.nickstokes215.toastnotificationsblocker.R
-import ru.nickstokes215.toastnotificationsblocker.model.LogEntry
+import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
+import ru.nickstokes215.toastnotificationsblocker.model.ToastEvent
 import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
-import ru.nickstokes215.toastnotificationsblocker.store.Repository
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Mist
 
 @Composable
-fun LogScreen(repo: Repository) {
-    val entries by repo.log.collectAsState()
-    var filter by remember { mutableStateOf(Filter.ALL) }
-    var pendingBlock by remember { mutableStateOf<LogEntry?>(null) }
-
-    val filtered = when (filter) {
-        Filter.ALL -> entries
-        Filter.HIT -> entries.filter {
-            it.status == ToastStatus.BLOCKED ||
-                it.status == ToastStatus.REPLACED ||
-                it.status == ToastStatus.OBSERVED
-        }
-        Filter.BLOCKED -> entries.filter { it.status == ToastStatus.BLOCKED }
-        Filter.PASSED -> entries.filter { it.status == ToastStatus.PASSED }
+fun LogScreen(vm: BlockerViewModel) {
+    val logs by vm.logs.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var onlyBlocked by rememberSaveable { mutableStateOf(false) }
+    var allowTarget by remember { mutableStateOf<ToastEvent?>(null) }
+    val filtered = logs.filter { event ->
+        val hay = "${event.packageName} ${event.text} ${vm.labelOf(event.packageName)}".lowercase()
+        (query.isBlank() || hay.contains(query.trim().lowercase())) &&
+            (!onlyBlocked || event.status != ToastStatus.PASSED)
     }
-
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.tab_log), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.log_subtitle), color = Mist, style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClick = vm::sync) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            singleLine = true,
+            label = { Text(stringResource(R.string.search_log)) },
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FilterChip(
-                selected = filter == Filter.ALL,
-                onClick = { filter = Filter.ALL },
+                selected = !onlyBlocked,
+                onClick = { onlyBlocked = false },
                 label = { Text(stringResource(R.string.filter_all)) },
             )
             FilterChip(
-                selected = filter == Filter.HIT,
-                onClick = { filter = Filter.HIT },
+                selected = onlyBlocked,
+                onClick = { onlyBlocked = true },
                 label = { Text(stringResource(R.string.filter_hit)) },
             )
-            FilterChip(
-                selected = filter == Filter.BLOCKED,
-                onClick = { filter = Filter.BLOCKED },
-                label = { Text(stringResource(R.string.filter_blocked)) },
-            )
-            FilterChip(
-                selected = filter == Filter.PASSED,
-                onClick = { filter = Filter.PASSED },
-                label = { Text(stringResource(R.string.filter_passed)) },
-            )
-            IconButton(onClick = { repo.refreshLog() }) {
-                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
-            }
-            IconButton(onClick = { repo.clearLog() }) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.clear_log))
-            }
         }
-
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(filtered, key = { it.id }) { entry ->
-                LogRow(
-                    entry = entry,
-                    onBlock = { pendingBlock = entry },
-                )
-            }
-        }
-    }
-
-    pendingBlock?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { pendingBlock = null },
-            title = { Text(stringResource(R.string.block_title)) },
-            text = {
-                Column {
-                    Text(entry.packageName)
-                    if (!entry.text.isNullOrBlank()) {
+        if (filtered.isEmpty()) {
+            Text(
+                if (logs.isEmpty()) stringResource(R.string.log_empty)
+                else stringResource(R.string.search_empty),
+                modifier = Modifier.padding(20.dp),
+                color = Mist,
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(filtered, key = { it.id }) { event ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PackageGlyph(event.packageName, vm.labelOf(event.packageName))
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(vm.labelOf(event.packageName), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    event.packageName,
+                                    color = Mist,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            StatusChip(event.status)
+                        }
                         Text(
-                            entry.text!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
+                            event.text.ifBlank { stringResource(R.string.no_text) },
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyLarge,
                         )
+                        Text(
+                            "${formatClock(event.timestamp)} · ${kindLabel(event.kind)}" +
+                                (event.ruleName?.let { " · ${displayRuleName(it)}" } ?: ""),
+                            color = Mist,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EdgeButton(
+                                stringResource(R.string.block),
+                                { vm.quickBlockText(event.packageName, event.text) },
+                                modifier = Modifier.weight(1f),
+                                enabled = event.text.isNotBlank(),
+                                tone = EdgeTone.Danger,
+                            )
+                            EdgeButton(
+                                stringResource(R.string.unblock),
+                                { allowTarget = event },
+                                modifier = Modifier.weight(1f),
+                                enabled = event.text.isNotBlank(),
+                                tone = EdgeTone.Ok,
+                            )
+                        }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        // quick app block
-                        val cur = repo.config.value
-                        val next = cur.copy(
-                            appBlocks = (cur.appBlocks + entry.packageName).distinct(),
+            }
+        }
+        val pending = allowTarget
+        if (pending != null) {
+            AlertDialog(
+                onDismissRequest = { allowTarget = null },
+                title = { Text(stringResource(R.string.unblock_title)) },
+                text = {
+                    Column {
+                        Text(pending.text)
+                        Text(
+                            stringResource(R.string.unblock_hint),
+                            color = Mist,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
-                        repo.saveConfig(next)
-                        pendingBlock = null
-                    },
-                ) { Text(stringResource(R.string.block_app)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingBlock = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun LogRow(
-    entry: LogEntry,
-    onBlock: () -> Unit,
-) {
-    val time = remember(entry.ts) {
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(entry.ts))
-    }
-    val statusColor = when (entry.status) {
-        ToastStatus.BLOCKED -> MaterialTheme.colorScheme.error
-        ToastStatus.REPLACED -> MaterialTheme.colorScheme.tertiary
-        ToastStatus.PASSED -> MaterialTheme.colorScheme.primary
-        ToastStatus.OBSERVED -> MaterialTheme.colorScheme.outline
-    }
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                entry.packageName,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                        TextButton(onClick = {
+                            vm.quickAllowText(pending.packageName, pending.text, MatchMode.EQUALS)
+                            allowTarget = null
+                        }) { Text(stringResource(R.string.allow_exact)) }
+                        TextButton(onClick = {
+                            vm.quickAllowText(pending.packageName, pending.text, MatchMode.CONTAINS)
+                            allowTarget = null
+                        }) { Text(stringResource(R.string.allow_contains)) }
+                        TextButton(onClick = {
+                            vm.liftPackageBlock(pending.packageName)
+                            allowTarget = null
+                        }) { Text(stringResource(R.string.lift_package)) }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { allowTarget = null }) { Text(stringResource(R.string.cancel)) }
+                },
             )
-            Text(time, style = MaterialTheme.typography.labelSmall)
-            IconButton(onClick = onBlock) {
-                Icon(Icons.Default.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-            }
-        }
-        if (!entry.text.isNullOrBlank()) {
-            Text(
-                entry.text!!,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                entry.status.name,
-                color = statusColor,
-                style = MaterialTheme.typography.labelSmall,
-            )
-            entry.reason?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall)
-            }
-            entry.ruleName?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall)
-            }
         }
     }
 }
-
-private enum class Filter { ALL, HIT, BLOCKED, PASSED }
