@@ -55,39 +55,31 @@ class CompiledConfig internal constructor(
         val rule = compiled.rule
         return when (rule.action) {
             RuleAction.BLOCK -> Decision(ToastStatus.BLOCKED, null, rule.id, rule.name)
-            RuleAction.LOG_ONLY -> Decision(ToastStatus.OBSERVED, null, rule.id, rule.name)
             RuleAction.REPLACE -> {
-                if (body.isEmpty()) {
-                    Decision(ToastStatus.BLOCKED, null, rule.id, rule.name)
-                } else {
-                    Decision(ToastStatus.REPLACED, rule.replacement, rule.id, rule.name)
-                }
+                val replacement = rule.replacement.orEmpty()
+                Decision(ToastStatus.REPLACED, replacement, rule.id, rule.name)
             }
         }
     }
 }
 
-class CompiledRule(
+private data class CompiledRule(
     val rule: Rule,
     val regex: Regex?,
 )
 
 object RuleEngine {
-    const val MAX_PATTERN = 300
-    const val MAX_REGEX_TEXT = 2000
+    const val MAX_PATTERN = 512
+    const val MAX_REGEX_TEXT = 4096
 
     fun compile(config: BlockerConfig): CompiledConfig {
-        val compiled = config.rules.mapNotNull { rule ->
-            if (!rule.enabled) return@mapNotNull null
-            if (rule.pattern.isBlank() || rule.pattern.length > MAX_PATTERN) return@mapNotNull null
-            val regex = if (rule.mode == MatchMode.REGEX) compileRegex(rule) else null
-            if (rule.mode == MatchMode.REGEX && regex == null) return@mapNotNull null
-            CompiledRule(rule, regex)
+        val order = compareBy<CompiledRule> { it.rule.priority }.thenBy { it.rule.id }
+        fun bucket(role: RuleRole, specific: Boolean): List<CompiledRule> {
+            return config.rules
+                .filter { it.role == role && (it.packageName != null) == specific }
+                .map { CompiledRule(it, if (it.mode == MatchMode.REGEX) compileRegex(it) else null) }
+                .sortedWith(order)
         }
-        val order = compareByDescending<CompiledRule> { it.rule.priority }.thenBy { it.rule.createdAt }
-        fun bucket(role: RuleRole, specific: Boolean) = compiled.filter { item ->
-            item.rule.role == role && (item.rule.packageName != null) == specific
-        }.sortedWith(order)
         return CompiledConfig(
             source = config,
             exceptionSpecific = bucket(RuleRole.EXCEPTION, true),
