@@ -25,7 +25,7 @@ class CompiledConfig internal constructor(
 
     fun decide(packageName: String, text: String?): Decision {
         val pkg = packageName.ifBlank { "unknown" }
-        if (pkg.lowercase() in whitelist) {
+        if (isListed(whitelist, pkg)) {
             return Decision(ToastStatus.PASSED, null, null, "whitelist")
         }
         val body = text.orEmpty()
@@ -35,7 +35,7 @@ class CompiledConfig internal constructor(
         matchIn(exceptionGlobal, pkg, body)?.let { rule ->
             return Decision(ToastStatus.PASSED, null, rule.rule.id, rule.rule.name)
         }
-        if (pkg.lowercase() in blockedApps) {
+        if (isListed(blockedApps, pkg)) {
             return Decision(ToastStatus.BLOCKED, null, null, "app_block")
         }
         matchIn(filterSpecific, pkg, body)?.let { return actionOf(it, body) }
@@ -123,12 +123,20 @@ private fun packageMatches(rule: Rule, pkg: String): Boolean {
     return rule.role == RuleRole.EXCEPTION && sameSystemSurface(expected, pkg)
 }
 
+private fun isSystemSurface(name: String): Boolean {
+    val value = name.lowercase()
+    return value == "android" || value == "com.android.systemui" || value == "com.oplus.systemui"
+}
+
 private fun sameSystemSurface(left: String, right: String): Boolean {
-    fun system(name: String): Boolean {
-        val value = name.lowercase()
-        return value == "android" || value == "com.android.systemui" || value == "com.oplus.systemui"
-    }
-    return system(left) && system(right)
+    return isSystemSurface(left) && isSystemSurface(right)
+}
+
+private fun isListed(names: Set<String>, pkg: String): Boolean {
+    val value = pkg.lowercase()
+    if (value in names) return true
+    if (!isSystemSurface(value)) return false
+    return names.any { isSystemSurface(it) }
 }
 
 private fun textMatches(compiled: CompiledRule, text: String): Boolean {
