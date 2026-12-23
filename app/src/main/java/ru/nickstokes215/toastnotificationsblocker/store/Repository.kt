@@ -15,11 +15,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.util.concurrent.Executors
 
 class Repository private constructor(private val app: Context) {
     private val storage = app.createDeviceProtectedStorageContext()
     private val logFile = File(storage.filesDir, Ids.LOG_NAME)
     private val lock = Any()
+    private val rootPublish = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "toast-blocker-root").apply { isDaemon = true }
+    }
+    @Volatile private var publishedVersion = Long.MIN_VALUE
 
     private val _config = MutableStateFlow(readConfig())
     private val _logs = MutableStateFlow(readLogs())
@@ -138,7 +143,9 @@ class Repository private constructor(private val app: Context) {
     fun requestDump() {
         try {
             app.sendBroadcast(
-                Intent(Ids.ACTION_REQUEST_DUMP).putExtra("token", _config.value.token),
+                Intent(Ids.ACTION_REQUEST_DUMP)
+                    .setPackage("android")
+                    .putExtra("token", _config.value.token),
             )
         } catch (t: Throwable) {
             Log.w(TAG, "dump request failed", t)
@@ -212,16 +219,21 @@ class Repository private constructor(private val app: Context) {
         } catch (t: Throwable) {
             Log.w(TAG, "config file", t)
         }
-        Thread {
+        val snapshotVersion = config.version
+        rootPublish.execute {
+            if (snapshotVersion < publishedVersion) return@execute
             try {
                 val tmp = File(app.cacheDir, "tb-config.json")
                 tmp.writeText(json)
                 val ok = RootBridge.publishConfig(tmp)
-                if (ok) _root.value = true
+                if (ok) {
+                    if (snapshotVersion > publishedVersion) publishedVersion = snapshotVersion
+                    _root.value = true
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "root publish", t)
             }
-        }.start()
+        }
     }
 
     private fun writePrefs(ctx: Context, json: String, version: Long) {
