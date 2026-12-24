@@ -66,6 +66,7 @@
     <string name="role">Role</string>
     <string name="action">Action</string>
     <string name="replacement">New text</string>
+    <string name="replacement_hint">Only the matched piece changes; the rest of the toast stays. “Equals” replaces the whole line. A regular expression can use $1.</string>
     <string name="priority">Priority inside the group</string>
     <string name="save">Save</string>
     <string name="close">Close</string>

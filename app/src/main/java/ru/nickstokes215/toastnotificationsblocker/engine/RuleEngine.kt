@@ -60,7 +60,7 @@ class CompiledConfig internal constructor(
                 if (body.isEmpty()) {
                     Decision(ToastStatus.BLOCKED, null, rule.id, rule.name)
                 } else {
-                    Decision(ToastStatus.REPLACED, rule.replacement, rule.id, rule.name)
+                    Decision(ToastStatus.REPLACED, spliceReplacement(compiled, body), rule.id, rule.name)
                 }
             }
         }
@@ -137,6 +137,39 @@ private fun isListed(names: Set<String>, pkg: String): Boolean {
     if (value in names) return true
     if (!isSystemSurface(value)) return false
     return names.any { isSystemSurface(it) }
+}
+
+private fun spliceReplacement(compiled: CompiledRule, body: String): String {
+    val rule = compiled.rule
+    val pattern = rule.pattern
+    val next = rule.replacement
+    if (pattern.isEmpty()) return next
+    return when (rule.mode) {
+        MatchMode.EQUALS -> next
+        MatchMode.CONTAINS -> replaceOnce(body, pattern, next, rule.ignoreCase)
+        MatchMode.STARTS_WITH -> {
+            if (!body.startsWith(pattern, rule.ignoreCase)) next
+            else body.replaceRange(0, pattern.length, next)
+        }
+        MatchMode.ENDS_WITH -> {
+            if (!body.endsWith(pattern, rule.ignoreCase)) next
+            else body.replaceRange(body.length - pattern.length, body.length, next)
+        }
+        MatchMode.REGEX -> {
+            val regex = compiled.regex ?: return next
+            try {
+                regex.replaceFirst(body, next)
+            } catch (_: Throwable) {
+                next
+            }
+        }
+    }
+}
+
+private fun replaceOnce(body: String, pattern: String, next: String, ignoreCase: Boolean): String {
+    val index = body.indexOf(pattern, ignoreCase = ignoreCase)
+    if (index < 0) return next
+    return body.replaceRange(index, index + pattern.length, next)
 }
 
 private fun textMatches(compiled: CompiledRule, text: String): Boolean {

@@ -327,6 +327,7 @@ private fun RuleEditor(
                         value = replacement,
                         onValueChange = { replacement = it },
                         label = { Text(stringResource(R.string.replacement)) },
+                        supportingText = { Text(stringResource(R.string.replacement_hint)) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                 }

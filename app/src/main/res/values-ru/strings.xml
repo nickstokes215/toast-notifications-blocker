@@ -64,6 +64,7 @@
     <string name="role">Роль</string>
     <string name="action">Действие</string>
     <string name="replacement">Новый текст</string>
+    <string name="replacement_hint">Меняется только совпавший кусок, остальной текст тоста остаётся. «Совпадает полностью» заменяет строку целиком. В регулярном выражении можно писать $1.</string>
     <string name="priority">Приоритет внутри группы</string>
     <string name="save">Сохранить</string>
     <string name="close">Закрыть</string>

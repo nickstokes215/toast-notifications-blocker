@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -183,38 +184,50 @@ fun SettingsScreen(vm: BlockerViewModel) {
             style = MaterialTheme.typography.bodyMedium,
         )
         HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
-            color = Mist,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        val linkLabel = stringResource(R.string.about_link_label)
-        val githubWord = stringResource(R.string.about_github)
-        val linkColor = MaterialTheme.colorScheme.primary
-        Text(
-            buildAnnotatedString {
-                append(linkLabel)
-                append(" ")
-                withStyle(
-                    SpanStyle(
-                        color = linkColor,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                ) {
-                    append(githubWord)
-                }
-            },
-            modifier = Modifier.clickable {
-                uriHandler.openUri("https://github.com/nickstokes215/toast-notifications-blocker")
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.about_author),
-            color = Mist,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                color = Mist,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            val linkLabel = stringResource(R.string.about_link_label)
+            val githubWord = stringResource(R.string.about_github)
+            val linkColor = MaterialTheme.colorScheme.primary
+            Text(
+                buildAnnotatedString {
+                    append(linkLabel)
+                    append(" ")
+                    withStyle(
+                        SpanStyle(
+                            color = linkColor,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    ) {
+                        append(githubWord)
+                    }
+                },
+                modifier = Modifier.clickable {
+                    uriHandler.openUri("https://github.com/nickstokes215/toast-notifications-blocker")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                stringResource(R.string.about_author),
+                color = Mist,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
