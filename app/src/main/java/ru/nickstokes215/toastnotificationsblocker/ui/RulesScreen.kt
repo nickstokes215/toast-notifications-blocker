@@ -292,6 +292,15 @@ private fun RuleEditor(
                 value = pattern,
                 onValueChange = { pattern = it },
                 label = { Text(if (mode == MatchMode.REGEX) stringResource(R.string.pattern_regex) else stringResource(R.string.pattern_text)) },
+                supportingText = {
+                    Text(
+                        if (mode == MatchMode.REGEX) {
+                            stringResource(R.string.pattern_hint_regex)
+                        } else {
+                            stringResource(R.string.pattern_hint_plain)
+                        },
+                    )
+                },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 minLines = 2,
             )
@@ -308,6 +317,7 @@ private fun RuleEditor(
                     FilterChip(selected = role == item, onClick = { role = item }, label = { Text(roleLabel(item)) })
                 }
             }
+            Text(stringResource(R.string.role_hint), color = Mist, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             if (role == RuleRole.FILTER) {
                 Text(stringResource(R.string.action), color = Mist, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 Row(
@@ -336,6 +346,7 @@ private fun RuleEditor(
                 value = priority,
                 onValueChange = { priority = it.filter { ch -> ch == '-' || ch.isDigit() }.take(6) },
                 label = { Text(stringResource(R.string.priority)) },
+                supportingText = { Text(stringResource(R.string.priority_hint)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 singleLine = true,
             )

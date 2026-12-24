@@ -154,6 +154,7 @@ fun SettingsScreen(vm: BlockerViewModel) {
         )
         EdgeButton(stringResource(R.string.restart_systemui), vm::restartSystemUi, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.allowlist), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.whitelist_hint), color = Mist, style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = whitelist,
             onValueChange = { whitelist = it },

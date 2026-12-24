@@ -8,7 +8,7 @@
     <string name="tab_apps">Apps</string>
     <string name="tab_settings">Settings</string>
 
-    <string name="log_subtitle">Latest intercepted toasts</string>
+    <string name="log_subtitle">Latest intercepted toasts. From a row you can quickly block or allow the text.</string>
     <string name="refresh">Refresh</string>
     <string name="search_log">Search text or package</string>
     <string name="filter_all">All</string>
@@ -46,7 +46,7 @@
     <string name="reason_whitelist">Allowlist</string>
     <string name="reason_app_block">App block</string>
 
-    <string name="rules_hint">Exceptions and the allowlist come first, then package rules, then global rules.</string>
+    <string name="rules_hint">Order: exceptions and allowlist → package rules → global rules. Higher priority inside a group runs first.</string>
     <string name="search_rules">Search rules</string>
     <string name="rules_empty">No rules yet.</string>
     <string name="new_rule">New rule</string>
@@ -66,7 +66,12 @@
     <string name="role">Role</string>
     <string name="action">Action</string>
     <string name="replacement">New text</string>
-    <string name="replacement_hint">Only the matched piece changes; the rest of the toast stays. “Equals” replaces the whole line. A regular expression can use $1.</string>
+    <string name="replacement_hint">Only the matched piece is changed; the rest of the toast stays.\nPlain modes (contains / starts with / ends with): pattern is the fragment to swap. Example — pattern Killed:, new text App closed: → “Killed: Chrome” becomes “App closed: Chrome”.\nRegex: put the part you want to keep in parentheses, then use $1 (or $2…) in the new text. Example — pattern Killed:\s*(.*) , new text App closed: $1 → same result. Only the first match is replaced.\nMode “equals” replaces the whole toast line.</string>
+    <string name="pattern_hint_plain">The fragment that must match. For “Killed: Chrome” use pattern Killed: and mode “contains” or “starts with” — only that fragment is swapped on replace.</string>
+    <string name="pattern_hint_regex">Capture groups in parentheses become $1, $2… in the replacement field. Example: pattern Killed:\s*(.*) and new text App closed: $1 keeps the app name. Without groups the whole match is replaced by the new text as-is.</string>
+    <string name="priority_hint">Higher number runs earlier inside its group (exceptions / filters, package / all apps).</string>
+    <string name="role_hint">Filter can block, replace, or only log. An exception always lets the matched text through, even if the package is muted.</string>
+    <string name="whitelist_hint">An allowlisted package is not cut by rules. For android and SystemUI the allowlist is treated as one system surface.</string>
     <string name="priority">Priority inside the group</string>
     <string name="save">Save</string>
     <string name="close">Close</string>
@@ -75,7 +80,7 @@
     <string name="regex_too_long">Pattern is longer than %1$d characters</string>
     <string name="regex_invalid">Invalid regular expression</string>
 
-    <string name="apps_hint">The switch mutes every toast from the package. A single text can be allowed again from the log.</string>
+    <string name="apps_hint">The switch mutes every toast from the package. Allow one text again from the log with “Allow”.</string>
     <string name="search_apps">Name or package</string>
     <string name="show_system">Show system apps</string>
     <string name="apps_count">%1$d of %2$d</string>

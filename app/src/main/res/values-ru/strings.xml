@@ -8,7 +8,7 @@
     <string name="tab_apps">Приложения</string>
     <string name="tab_settings">Настройки</string>
 
-    <string name="log_subtitle">Последние перехваченные тосты</string>
+    <string name="log_subtitle">Последние перехваченные тосты. Из записи можно быстро заблокировать или разрешить текст.</string>
     <string name="refresh">Обновить</string>
     <string name="search_log">Поиск по тексту или пакету</string>
     <string name="filter_all">Все</string>
@@ -46,7 +46,7 @@
     <string name="reason_whitelist">Белый список</string>
     <string name="reason_app_block">Блокировка приложения</string>
 
-    <string name="rules_hint">Сначала исключения и белый список, затем правила пакета, затем общие.</string>
+    <string name="rules_hint">Порядок: исключения и белый список → правила одного пакета → общие правила. Выше приоритет внутри своей группы срабатывает раньше.</string>
     <string name="search_rules">Поиск правил</string>
     <string name="rules_empty">Правил пока нет.</string>
     <string name="new_rule">Новое правило</string>
@@ -64,7 +64,12 @@
     <string name="role">Роль</string>
     <string name="action">Действие</string>
     <string name="replacement">Новый текст</string>
-    <string name="replacement_hint">Меняется только совпавший кусок, остальной текст тоста остаётся. «Совпадает полностью» заменяет строку целиком. В регулярном выражении можно писать $1.</string>
+    <string name="replacement_hint">Меняется только совпавший кусок, остальной текст тоста остаётся.\nОбычные режимы (содержит / начинается / заканчивается): в шаблон пишете фрагмент, который надо заменить. Пример — шаблон Killed:, новый текст «Приложение закрыто:» → «Killed: Chrome» станет «Приложение закрыто: Chrome».\nRegex: то, что нужно сохранить, берите в скобки и подставляйте в новый текст как $1 (или $2…). Пример — шаблон Killed:\s*(.*) , новый текст «Приложение закрыто: $1» → то же самое. Заменяется только первое совпадение.\nРежим «точно» подставляет новый текст вместо всей строки тоста.</string>
+    <string name="pattern_hint_plain">Фрагмент, который должен совпасть. Для «Killed: Chrome» хватит шаблона Killed: и режима «содержит» или «начинается» — при замене сменится только этот кусок.</string>
+    <string name="pattern_hint_regex">Группы в скобках попадают в поле «новый текст» как $1, $2…. Пример: шаблон Killed:\s*(.*) и новый текст «Приложение закрыто: $1» — имя приложения сохранится. Без скобок весь найденный кусок заменяется на новый текст как есть.</string>
+    <string name="priority_hint">Больше число — раньше внутри своей группы (исключения / фильтры, пакет / все приложения).</string>
+    <string name="role_hint">Фильтр — блок, замена или только журнал. Исключение всегда пропускает совпавший текст, даже если пакет заглушен.</string>
+    <string name="whitelist_hint">Пакет из белого списка не режется правилами. Для android и SystemUI белый список считается общей системной поверхностью.</string>
     <string name="priority">Приоритет внутри группы</string>
     <string name="save">Сохранить</string>
     <string name="close">Закрыть</string>
@@ -73,7 +78,7 @@
     <string name="regex_too_long">Шаблон длиннее %1$d символов</string>
     <string name="regex_invalid">Некорректное регулярное выражение</string>
 
-    <string name="apps_hint">Тумблер глушит все тосты пакета. Отдельный текст можно вернуть из журнала.</string>
+    <string name="apps_hint">Тумблер глушит все тосты пакета. Один текст можно снова разрешить из журнала кнопкой «Разрешить».</string>
     <string name="search_apps">Название или пакет</string>
     <string name="show_system">Показывать системные</string>
     <string name="apps_count">%1$d из %2$d</string>

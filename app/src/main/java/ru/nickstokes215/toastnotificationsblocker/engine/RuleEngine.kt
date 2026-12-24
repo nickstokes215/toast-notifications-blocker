@@ -139,6 +139,15 @@ private fun isListed(names: Set<String>, pkg: String): Boolean {
     return names.any { isSystemSurface(it) }
 }
 
+/**
+ * Частичная замена текста тоста.
+ * EQUALS — подставляет replacement целиком вместо всей строки.
+ * CONTAINS / STARTS_WITH / ENDS_WITH — меняет только совпавший фрагмент, остальное сохраняет.
+ * REGEX — Kotlin/Java Regex.replaceFirst: группы в шаблоне ($1, $2…) подставляются из replacement.
+ * Пример: pattern = "Killed:\\s*(.*)", replacement = "Приложение закрыто: $1"
+ *   "Killed: Chrome" → "Приложение закрыто: Chrome"
+ * Заменяется только первое совпадение; при ошибке regex возвращается сам replacement.
+ */
 private fun spliceReplacement(compiled: CompiledRule, body: String): String {
     val rule = compiled.rule
     val pattern = rule.pattern
@@ -158,6 +167,7 @@ private fun spliceReplacement(compiled: CompiledRule, body: String): String {
         MatchMode.REGEX -> {
             val regex = compiled.regex ?: return next
             try {
+                // replaceFirst поддерживает $1… из групп шаблона; это и есть частичная замена.
                 regex.replaceFirst(body, next)
             } catch (_: Throwable) {
                 next
