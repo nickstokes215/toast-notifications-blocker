@@ -73,6 +73,7 @@ object ConfigJson {
         obj.put("timestamp", event.timestamp)
         obj.put("packageName", event.packageName)
         obj.put("text", event.text)
+        if (event.resultText != null) obj.put("resultText", event.resultText)
         obj.put("kind", event.kind.name)
         obj.put("status", event.status.name)
         obj.put("ruleId", event.ruleId ?: JSONObject.NULL)
@@ -104,6 +105,7 @@ object ConfigJson {
             timestamp = item.optLong("timestamp"),
             packageName = item.optString("packageName"),
             text = item.optString("text"),
+            resultText = nullable(item, "resultText"),
             kind = enumOr(ToastKind.entries.toTypedArray(), item.optString("kind"), ToastKind.UNKNOWN),
             status = enumOr(ToastStatus.entries.toTypedArray(), item.optString("status"), ToastStatus.PASSED),
             ruleId = nullable(item, "ruleId"),

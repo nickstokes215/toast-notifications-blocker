@@ -138,4 +138,28 @@
     <string name="msg_app_blocked">Тосты %1$s блокируются</string>
     <string name="msg_log_root">Журнал подтянут из /data/system</string>
     <string name="msg_log_dump">Запрошен снимок у system_server</string>
+
+    <string name="templates">Шаблоны</string>
+    <string name="template_killed">Killed → закрыто</string>
+    <string name="template_anr">Блок ANR</string>
+    <string name="template_floating">Блок плавающих окон</string>
+    <string name="template_killed_repl">Приложение закрыто:</string>
+    <string name="preview_sample">Пример текста тоста</string>
+    <string name="preview_hint">Введите пример. Строка ниже покажет, совпадает ли правило и что будет с текстом.</string>
+    <string name="preview_no_match">Нет совпадения</string>
+    <string name="preview_block">Совпадение → блок</string>
+    <string name="preview_pass">Совпадение → пропуск (исключение)</string>
+    <string name="preview_observe">Совпадение → только журнал</string>
+    <string name="preview_replace">Совпадение → «%1$s»</string>
+    <string name="log_was">Было: %1$s</string>
+    <string name="log_became">Стало: %1$s</string>
+    <string name="stats_day">За 24 ч: блок %1$d · замена %2$d · наблюдение %3$d · пропуск %4$d</string>
+    <string name="backup_title">Резервное копирование</string>
+    <string name="backup_hint">Сохранить или восстановить весь конфиг в %1$s (JSON). Нужен доступ к памяти или root.</string>
+    <string name="backup_save">Сохранить</string>
+    <string name="backup_restore">Восстановить</string>
+    <string name="msg_backup_ok">Копия записана в %1$s</string>
+    <string name="msg_backup_fail">Не удалось записать %1$s</string>
+    <string name="msg_restore_ok">Копия восстановлена</string>
+    <string name="msg_restore_fail">Нет файла %1$s</string>
 </resources>

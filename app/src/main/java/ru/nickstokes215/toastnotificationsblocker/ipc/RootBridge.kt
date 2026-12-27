@@ -70,6 +70,50 @@ object RootBridge {
         return body
     }
 
+    /** Пишет текст в фиксированный путь через su (mkdir + heredoc-safe через base64 не нужен — короткий JSON). */
+    fun writeTextFile(path: String, body: String): Boolean {
+        if (!safePath(path)) return false
+        val tmp = File.createTempFile("tnb_bak_", ".json")
+        return try {
+            tmp.writeText(body)
+            val tmpPath = tmp.absolutePath
+            if (tmpPath.contains('\'') || tmpPath.contains('\n')) return false
+            val parent = path.substringBeforeLast('/', missingDelimiterValue = "")
+            val script = buildString {
+                if (parent.isNotEmpty()) {
+                    append("mkdir -p '")
+                    append(parent)
+                    append("' && ")
+                }
+                append("cp '")
+                append(tmpPath)
+                append("' '")
+                append(path)
+                append("' && chmod 644 '")
+                append(path)
+                append("'")
+            }
+            runSu(script)
+        } catch (_: Throwable) {
+            false
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    fun readTextFile(path: String): String? {
+        if (!safePath(path)) return null
+        val result = runSuResult("cat '$path'", 4) ?: return null
+        if (result.exitCode != 0) return null
+        val body = result.output
+        return body.ifBlank { null }
+    }
+
+    private fun safePath(path: String): Boolean {
+        if (path.isBlank() || path.contains('\'') || path.contains('\n') || path.contains('"')) return false
+        return path.startsWith("/sdcard/") || path.startsWith("/storage/emulated/0/")
+    }
+
     private fun runSuResult(script: String, timeoutSec: Long): SuResult? {
         for (binary in binaries) {
             val result = exec(binary, script, timeoutSec) ?: continue

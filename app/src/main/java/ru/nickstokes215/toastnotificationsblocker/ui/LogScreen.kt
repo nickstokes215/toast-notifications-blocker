@@ -46,8 +46,9 @@ fun LogScreen(vm: BlockerViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
     var onlyBlocked by rememberSaveable { mutableStateOf(false) }
     var allowTarget by remember { mutableStateOf<ToastEvent?>(null) }
+    val stats = remember(logs) { vm.dayStats() }
     val filtered = logs.filter { event ->
-        val hay = "${event.packageName} ${event.text} ${vm.labelOf(event.packageName)}".lowercase()
+        val hay = "${event.packageName} ${event.text} ${event.resultText.orEmpty()} ${vm.labelOf(event.packageName)}".lowercase()
         (query.isBlank() || hay.contains(query.trim().lowercase())) &&
             (!onlyBlocked || event.status != ToastStatus.PASSED)
     }
@@ -64,6 +65,18 @@ fun LogScreen(vm: BlockerViewModel) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
             }
         }
+        Text(
+            stringResource(
+                R.string.stats_day,
+                stats.blocked,
+                stats.replaced,
+                stats.observed,
+                stats.passed,
+            ),
+            color = Mist,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -119,11 +132,25 @@ fun LogScreen(vm: BlockerViewModel) {
                             }
                             StatusChip(event.status)
                         }
-                        Text(
-                            event.text.ifBlank { stringResource(R.string.no_text) },
-                            modifier = Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        if (event.status == ToastStatus.REPLACED && !event.resultText.isNullOrBlank()) {
+                            Text(
+                                stringResource(R.string.log_was, event.text.ifBlank { stringResource(R.string.no_text) }),
+                                modifier = Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Mist,
+                            )
+                            Text(
+                                stringResource(R.string.log_became, event.resultText),
+                                modifier = Modifier.padding(top = 2.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        } else {
+                            Text(
+                                event.text.ifBlank { stringResource(R.string.no_text) },
+                                modifier = Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                         Text(
                             "${formatClock(event.timestamp)} · ${kindLabel(event.kind)}" +
                                 (event.ruleName?.let { " · ${displayRuleName(it)}" } ?: ""),

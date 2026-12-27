@@ -3,6 +3,9 @@
 
     <!-- Список установленных пакетов для экрана «Приложения». Модуль ставится вручную, не через Play. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Резервная копия в /sdcard/Backup/ на API ≤ 32; на новых — запись через root при необходимости. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
         android:name=".ToastBlockerApp"

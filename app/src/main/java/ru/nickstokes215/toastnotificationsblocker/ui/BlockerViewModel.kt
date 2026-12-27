@@ -9,10 +9,12 @@ import androidx.lifecycle.viewModelScope
 import ru.nickstokes215.toastnotificationsblocker.ipc.ModuleProbe
 import ru.nickstokes215.toastnotificationsblocker.ipc.ModuleStatus
 import ru.nickstokes215.toastnotificationsblocker.ipc.RootBridge
+import ru.nickstokes215.toastnotificationsblocker.Ids
 import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.Rule
 import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
 import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
+import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
 import ru.nickstokes215.toastnotificationsblocker.store.Repository
 import ru.nickstokes215.toastnotificationsblocker.ui.theme.ThemeMode
 import ru.nickstokes215.toastnotificationsblocker.R
@@ -29,6 +31,14 @@ data class AppInfo(
     val packageName: String,
     val label: String,
     val system: Boolean,
+)
+
+/** Счётчики записей журнала за последние 24 часа. */
+data class DayStats(
+    val blocked: Int,
+    val replaced: Int,
+    val observed: Int,
+    val passed: Int,
 )
 
 class BlockerViewModel(app: Application) : AndroidViewModel(app) {
@@ -114,6 +124,54 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
             tell(strings.getString(R.string.msg_imported))
         } catch (t: Throwable) {
             tell(t.message ?: strings.getString(R.string.msg_bad_json))
+        }
+    }
+
+    fun dayStats(): DayStats {
+        val since = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        var blocked = 0
+        var replaced = 0
+        var observed = 0
+        var passed = 0
+        for (event in logs.value) {
+            if (event.timestamp < since) continue
+            when (event.status) {
+                ToastStatus.BLOCKED -> blocked++
+                ToastStatus.REPLACED -> replaced++
+                ToastStatus.OBSERVED -> observed++
+                ToastStatus.PASSED -> passed++
+            }
+        }
+        return DayStats(blocked, replaced, observed, passed)
+    }
+
+    fun backupConfig() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = repo.backupToSdcard()
+            tell(
+                if (ok) {
+                    strings.getString(R.string.msg_backup_ok, Ids.BACKUP_FILE)
+                } else {
+                    strings.getString(R.string.msg_backup_fail, Ids.BACKUP_FILE)
+                },
+            )
+        }
+    }
+
+    fun restoreConfig() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val ok = repo.restoreFromSdcard()
+                tell(
+                    if (ok) {
+                        strings.getString(R.string.msg_restore_ok)
+                    } else {
+                        strings.getString(R.string.msg_restore_fail, Ids.BACKUP_FILE)
+                    },
+                )
+            } catch (t: Throwable) {
+                tell(t.message ?: strings.getString(R.string.msg_bad_json))
+            }
         }
     }
 

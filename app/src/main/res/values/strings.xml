@@ -138,4 +138,28 @@
     <string name="msg_app_blocked">Toasts from %1$s are blocked</string>
     <string name="msg_log_root">Log pulled from /data/system</string>
     <string name="msg_log_dump">Asked system_server for a snapshot</string>
+
+    <string name="templates">Templates</string>
+    <string name="template_killed">Killed → closed</string>
+    <string name="template_anr">Block ANR</string>
+    <string name="template_floating">Block floating windows</string>
+    <string name="template_killed_repl">App closed:</string>
+    <string name="preview_sample">Sample toast text</string>
+    <string name="preview_hint">Type an example. The line below shows whether this rule matches and what happens.</string>
+    <string name="preview_no_match">No match</string>
+    <string name="preview_block">Match → block</string>
+    <string name="preview_pass">Match → allow (exception)</string>
+    <string name="preview_observe">Match → log only</string>
+    <string name="preview_replace">Match → “%1$s”</string>
+    <string name="log_was">Was: %1$s</string>
+    <string name="log_became">Became: %1$s</string>
+    <string name="stats_day">Last 24 h: blocked %1$d · replaced %2$d · observed %3$d · allowed %4$d</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_hint">Save or restore the full config at %1$s (JSON). Needs storage access or root.</string>
+    <string name="backup_save">Save backup</string>
+    <string name="backup_restore">Restore</string>
+    <string name="msg_backup_ok">Backup written to %1$s</string>
+    <string name="msg_backup_fail">Could not write %1$s</string>
+    <string name="msg_restore_ok">Backup restored</string>
+    <string name="msg_restore_fail">No backup at %1$s</string>
 </resources>

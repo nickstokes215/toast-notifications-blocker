@@ -53,10 +53,12 @@ fun SettingsScreen(vm: BlockerViewModel) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val config by vm.config.collectAsState()
+    val logs by vm.logs.collectAsState()
     val status by vm.status.collectAsState()
     val packagesAllowed by vm.packagesAllowed.collectAsState()
     val root by vm.rootAvailable.collectAsState()
     val theme by vm.theme.collectAsState()
+    val stats = remember(logs) { vm.dayStats() }
     var whitelist by rememberSaveable { mutableStateOf("") }
     var limit by remember { mutableFloatStateOf(config.logLimit.toFloat()) }
     LaunchedEffect(config.logLimit) { limit = config.logLimit.toFloat() }
@@ -145,6 +147,27 @@ fun SettingsScreen(vm: BlockerViewModel) {
             EdgeButton(stringResource(R.string.export), { export.launch("toast-blocker-rules.json") })
             EdgeButton(stringResource(R.string.import_rules), { import.launch(arrayOf("application/json", "text/*")) })
         }
+        Text(stringResource(R.string.backup_title), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(R.string.backup_hint, ru.nickstokes215.toastnotificationsblocker.Ids.BACKUP_FILE),
+            color = Mist,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EdgeButton(stringResource(R.string.backup_save), vm::backupConfig, modifier = Modifier.weight(1f))
+            EdgeButton(stringResource(R.string.backup_restore), vm::restoreConfig, modifier = Modifier.weight(1f))
+        }
+        Text(
+            stringResource(
+                R.string.stats_day,
+                stats.blocked,
+                stats.replaced,
+                stats.observed,
+                stats.passed,
+            ),
+            color = Mist,
+            style = MaterialTheme.typography.bodySmall,
+        )
         EdgeButton(stringResource(R.string.clear_log), vm::clearLogs, modifier = Modifier.fillMaxWidth())
         EdgeButton(stringResource(R.string.restart_server), vm::restartSystemServer, modifier = Modifier.fillMaxWidth(), tone = EdgeTone.Danger)
         Text(

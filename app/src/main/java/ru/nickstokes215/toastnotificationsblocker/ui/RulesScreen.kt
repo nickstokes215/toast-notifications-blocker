@@ -55,6 +55,7 @@ import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.Rule
 import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
 import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
+import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
 import ru.nickstokes215.toastnotificationsblocker.ui.theme.Amber
 import ru.nickstokes215.toastnotificationsblocker.ui.theme.AmberInk
 import ru.nickstokes215.toastnotificationsblocker.ui.theme.Ink
@@ -257,6 +258,57 @@ private fun RuleEditor(
                 .padding(20.dp),
         ) {
             Text(if (isNew) stringResource(R.string.new_rule) else stringResource(R.string.rule), style = MaterialTheme.typography.headlineSmall)
+            if (isNew) {
+                Text(stringResource(R.string.templates), color = Mist, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val killedRepl = stringResource(R.string.template_killed_repl)
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            name = "Killed"
+                            mode = MatchMode.CONTAINS
+                            pattern = "Killed:"
+                            ignoreCase = true
+                            role = RuleRole.FILTER
+                            action = RuleAction.REPLACE
+                            replacement = killedRepl
+                            priority = "40"
+                        },
+                        label = { Text(stringResource(R.string.template_killed)) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            name = "ANR"
+                            mode = MatchMode.CONTAINS
+                            pattern = "ANR in"
+                            ignoreCase = true
+                            role = RuleRole.FILTER
+                            action = RuleAction.BLOCK
+                            replacement = ""
+                            priority = "40"
+                        },
+                        label = { Text(stringResource(R.string.template_anr)) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            name = "Floating windows"
+                            mode = MatchMode.CONTAINS
+                            pattern = "floating window"
+                            ignoreCase = true
+                            role = RuleRole.FILTER
+                            action = RuleAction.BLOCK
+                            replacement = ""
+                            priority = "50"
+                        },
+                        label = { Text(stringResource(R.string.template_floating)) },
+                    )
+                }
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -350,6 +402,46 @@ private fun RuleEditor(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 singleLine = true,
             )
+            var sample by rememberSaveable { mutableStateOf("") }
+            OutlinedTextField(
+                value = sample,
+                onValueChange = { sample = it },
+                label = { Text(stringResource(R.string.preview_sample)) },
+                supportingText = { Text(stringResource(R.string.preview_hint)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                minLines = 2,
+            )
+            if (sample.isNotBlank() && pattern.isNotBlank()) {
+                val draftRule = initial.copy(
+                    name = name.ifBlank { pattern.take(48) },
+                    packageName = if (global) null else pkg,
+                    mode = mode,
+                    pattern = pattern,
+                    ignoreCase = ignoreCase,
+                    action = if (role == RuleRole.EXCEPTION) RuleAction.LOG_ONLY else action,
+                    replacement = replacement,
+                    role = role,
+                    priority = priority.toIntOrNull() ?: 0,
+                )
+                val preview = RuleEngine.preview(draftRule, sample)
+                val previewLine = when {
+                    !preview.matched -> stringResource(R.string.preview_no_match)
+                    preview.status == ToastStatus.BLOCKED -> stringResource(R.string.preview_block)
+                    preview.status == ToastStatus.PASSED -> stringResource(R.string.preview_pass)
+                    preview.status == ToastStatus.OBSERVED -> stringResource(R.string.preview_observe)
+                    preview.status == ToastStatus.REPLACED -> stringResource(
+                        R.string.preview_replace,
+                        preview.resultText.orEmpty(),
+                    )
+                    else -> stringResource(R.string.preview_no_match)
+                }
+                Text(
+                    previewLine,
+                    color = if (preview.matched) Amber else Mist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
                 TextButton(

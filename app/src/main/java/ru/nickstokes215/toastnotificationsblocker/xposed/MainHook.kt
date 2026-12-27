@@ -115,6 +115,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
                     status = status,
                     ruleId = decision.ruleId,
                     ruleName = decision.ruleName,
+                    resultText = if (status == ToastStatus.REPLACED) decision.replacement else null,
                 )
             } catch (t: Throwable) {
                 XposedBridge.log(t)
@@ -243,6 +244,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
             status = status,
             ruleId = decision.ruleId,
             ruleName = decision.ruleName,
+            resultText = if (status == ToastStatus.REPLACED) decision.replacement else null,
         )
     }
 
@@ -285,6 +287,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
                 status = status,
                 ruleId = decision.ruleId,
                 ruleName = decision.ruleName,
+                resultText = if (status == ToastStatus.REPLACED) decision.replacement else null,
             )
             return
         }
@@ -327,6 +330,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
             status = status,
             ruleId = decision.ruleId,
             ruleName = decision.ruleName,
+            resultText = if (status == ToastStatus.REPLACED) decision.replacement else null,
         )
     }
 

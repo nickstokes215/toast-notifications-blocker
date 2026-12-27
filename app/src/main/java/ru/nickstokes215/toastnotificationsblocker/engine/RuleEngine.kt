@@ -5,6 +5,7 @@ import ru.nickstokes215.toastnotificationsblocker.model.Decision
 import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.Rule
 import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
+import ru.nickstokes215.toastnotificationsblocker.model.RulePreview
 import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
 import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
 
@@ -104,6 +105,42 @@ object RuleEngine {
             null
         } catch (t: Throwable) {
             t.message?.ifBlank { null } ?: "bad_regex"
+        }
+    }
+
+    /**
+     * Проверка одного правила на примере текста (редактор, без пакета и белого списка).
+     * Исключение при совпадении даёт PASSED; фильтр — BLOCKED / REPLACED / OBSERVED.
+     */
+    fun preview(rule: Rule, sample: String): RulePreview {
+        if (rule.pattern.isBlank() || rule.pattern.length > MAX_PATTERN) {
+            return RulePreview(matched = false, status = null, resultText = null)
+        }
+        val regex = if (rule.mode == MatchMode.REGEX) compileRegex(rule) else null
+        if (rule.mode == MatchMode.REGEX && regex == null) {
+            return RulePreview(matched = false, status = null, resultText = null)
+        }
+        val compiled = CompiledRule(rule, regex)
+        if (!textMatches(compiled, sample)) {
+            return RulePreview(matched = false, status = null, resultText = null)
+        }
+        if (rule.role == RuleRole.EXCEPTION) {
+            return RulePreview(matched = true, status = ToastStatus.PASSED, resultText = sample)
+        }
+        return when (rule.action) {
+            RuleAction.BLOCK -> RulePreview(matched = true, status = ToastStatus.BLOCKED, resultText = null)
+            RuleAction.LOG_ONLY -> RulePreview(matched = true, status = ToastStatus.OBSERVED, resultText = sample)
+            RuleAction.REPLACE -> {
+                if (sample.isEmpty()) {
+                    RulePreview(matched = true, status = ToastStatus.BLOCKED, resultText = null)
+                } else {
+                    RulePreview(
+                        matched = true,
+                        status = ToastStatus.REPLACED,
+                        resultText = spliceReplacement(compiled, sample),
+                    )
+                }
+            }
         }
     }
 

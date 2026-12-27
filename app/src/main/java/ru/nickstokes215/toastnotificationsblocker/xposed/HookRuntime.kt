@@ -119,12 +119,14 @@ object HookRuntime {
         status: ToastStatus,
         ruleId: String?,
         ruleName: String?,
+        resultText: String? = null,
     ) {
         val event = ToastEvent(
             id = ids.incrementAndGet(),
             timestamp = System.currentTimeMillis(),
             packageName = packageName,
             text = text.take(4000),
+            resultText = resultText?.take(4000),
             kind = kind,
             status = status,
             ruleId = ruleId,

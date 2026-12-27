@@ -116,6 +116,34 @@ class Repository private constructor(private val app: Context) {
 
     fun exportJson(): String = ConfigJson.toJson(_config.value)
 
+    /**
+     * Сохраняет текущий конфиг в [Ids.BACKUP_FILE].
+     * Сначала обычная запись, при отказе — через root.
+     */
+    fun backupToSdcard(): Boolean {
+        val json = exportJson()
+        val file = File(Ids.BACKUP_FILE)
+        return try {
+            file.parentFile?.mkdirs()
+            file.writeText(json)
+            true
+        } catch (_: Throwable) {
+            RootBridge.writeTextFile(Ids.BACKUP_FILE, json)
+        }
+    }
+
+    /** Читает [Ids.BACKUP_FILE] и применяет как importJson. */
+    fun restoreFromSdcard(): Boolean {
+        val raw = try {
+            val file = File(Ids.BACKUP_FILE)
+            if (file.isFile) file.readText() else null
+        } catch (_: Throwable) {
+            null
+        } ?: RootBridge.readTextFile(Ids.BACKUP_FILE) ?: return false
+        importJson(raw)
+        return true
+    }
+
     fun clearLogs() {
         synchronized(lock) {
             _logs.value = emptyList()

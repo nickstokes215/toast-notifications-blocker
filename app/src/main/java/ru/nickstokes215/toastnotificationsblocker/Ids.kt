@@ -15,4 +15,6 @@ object Ids {
     const val HEARTBEAT = "toast_blocker_heartbeat"
     const val DIAG = "toast_blocker_diag"
     const val LOG_NAME = "toast_log.json"
+    /** Фиксированный путь резервной копии конфига на общей памяти. */
+    const val BACKUP_FILE = "/sdcard/Backup/ToastNotificationsBlocker.json"
 }

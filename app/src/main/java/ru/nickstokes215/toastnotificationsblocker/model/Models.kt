@@ -72,8 +72,17 @@ data class ToastEvent(
     val timestamp: Long,
     val packageName: String,
     val text: String,
+    /** Текст после замены; только для status=REPLACED. */
+    val resultText: String? = null,
     val kind: ToastKind,
     val status: ToastStatus,
     val ruleId: String?,
     val ruleName: String?,
+)
+
+/** Результат проверки одного правила на примере текста. */
+data class RulePreview(
+    val matched: Boolean,
+    val status: ToastStatus?,
+    val resultText: String?,
 )
