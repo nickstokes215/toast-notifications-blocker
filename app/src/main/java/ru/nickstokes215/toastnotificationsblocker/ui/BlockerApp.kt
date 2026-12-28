@@ -46,6 +46,9 @@ fun BlockerApp(vm: BlockerViewModel = viewModel()) {
     LaunchedEffect(vm) {
         vm.messages.collect { snackbar.showSnackbar(it) }
     }
+    LaunchedEffect(vm) {
+        vm.openRulesTab.collect { tab = Tab.Rules }
+    }
     ToastBlockerTheme(theme) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

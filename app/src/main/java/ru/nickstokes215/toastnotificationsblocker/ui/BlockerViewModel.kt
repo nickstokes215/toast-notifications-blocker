@@ -13,7 +13,9 @@ import ru.nickstokes215.toastnotificationsblocker.Ids
 import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.Rule
 import ru.nickstokes215.toastnotificationsblocker.model.RuleAction
+import ru.nickstokes215.toastnotificationsblocker.model.RuleDraft
 import ru.nickstokes215.toastnotificationsblocker.model.RuleRole
+import ru.nickstokes215.toastnotificationsblocker.model.ToastEvent
 import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
 import ru.nickstokes215.toastnotificationsblocker.store.Repository
 import ru.nickstokes215.toastnotificationsblocker.ui.theme.ThemeMode
@@ -41,6 +43,12 @@ data class DayStats(
     val passed: Int,
 )
 
+/** Фильтр журнала по сработавшему правилу. */
+data class LogRuleFilter(
+    val ruleId: String,
+    val ruleName: String,
+)
+
 class BlockerViewModel(app: Application) : AndroidViewModel(app) {
     private val strings = app.resources
     private val repo = Repository.get(app)
@@ -62,6 +70,16 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages = _messages.asSharedFlow()
+
+    private val _ruleDraft = MutableStateFlow<RuleDraft?>(null)
+    val ruleDraft = _ruleDraft.asStateFlow()
+
+    private val _logRuleFilter = MutableStateFlow<LogRuleFilter?>(null)
+    val logRuleFilter = _logRuleFilter.asStateFlow()
+
+    /** Сигнал переключить вкладку на Правила после открытия черновика из журнала. */
+    private val _openRulesTab = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val openRulesTab = _openRulesTab.asSharedFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -191,6 +209,7 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
                 role = RuleRole.FILTER,
                 priority = 50,
                 createdAt = System.currentTimeMillis(),
+                tag = "",
             ),
         )
         tell(strings.getString(R.string.msg_text_blocked, packageName))
@@ -223,9 +242,51 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
                 role = RuleRole.EXCEPTION,
                 priority = 80,
                 createdAt = System.currentTimeMillis(),
+                tag = "",
             ),
         )
         tell(strings.getString(R.string.msg_text_allowed))
+    }
+
+    /** Открыть редактор замены с текстом из журнала. */
+    fun openReplaceFromLog(event: ToastEvent) {
+        if (event.text.isBlank()) return
+        _ruleDraft.value = RuleDraft(
+            rule = Rule(
+                id = "new",
+                enabled = true,
+                name = event.text.take(48),
+                packageName = event.packageName,
+                mode = MatchMode.EQUALS,
+                pattern = event.text,
+                ignoreCase = false,
+                action = RuleAction.REPLACE,
+                replacement = "",
+                role = RuleRole.FILTER,
+                priority = 50,
+                createdAt = System.currentTimeMillis(),
+                tag = "",
+            ),
+            sample = event.text,
+            isNew = true,
+        )
+        viewModelScope.launch { _openRulesTab.emit(Unit) }
+    }
+
+    fun clearRuleDraft() {
+        _ruleDraft.value = null
+    }
+
+    fun filterLogByRule(ruleId: String?, ruleName: String?) {
+        if (ruleId.isNullOrBlank() && ruleName.isNullOrBlank()) {
+            _logRuleFilter.value = null
+            return
+        }
+        _logRuleFilter.value = LogRuleFilter(ruleId.orEmpty(), ruleName.orEmpty())
+    }
+
+    fun clearLogRuleFilter() {
+        _logRuleFilter.value = null
     }
 
     fun liftPackageBlock(packageName: String) {

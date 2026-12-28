@@ -38,7 +38,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,14 +70,23 @@ import java.util.UUID
 @Composable
 fun RulesScreen(vm: BlockerViewModel) {
     val config by vm.config.collectAsState()
+    val pendingDraft by vm.ruleDraft.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
+    var tagFilter by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
-    val shown = config.rules.filter { rule ->
-        val hay = "${rule.name} ${rule.pattern} ${rule.packageName ?: ""}".lowercase()
-        query.isBlank() || hay.contains(query.trim().lowercase())
+    var editorSample by rememberSaveable { mutableStateOf("") }
+    val tags = remember(config.rules) {
+        config.rules.map { it.tag.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
     }
-    val draft = when {
+    val shown = config.rules.filter { rule ->
+        val hay = "${rule.name} ${rule.pattern} ${rule.packageName ?: ""} ${rule.tag}".lowercase()
+        val textOk = query.isBlank() || hay.contains(query.trim().lowercase())
+        val tagOk = tagFilter.isBlank() || rule.tag.trim().equals(tagFilter, ignoreCase = true)
+        textOk && tagOk
+    }
+    val draftRule: Rule? = when {
+        pendingDraft != null -> pendingDraft!!.rule
         creating -> Rule(
             id = "new",
             enabled = true,
@@ -89,15 +100,21 @@ fun RulesScreen(vm: BlockerViewModel) {
             role = RuleRole.FILTER,
             priority = 0,
             createdAt = System.currentTimeMillis(),
+            tag = "",
         )
         editing != null -> config.rules.firstOrNull { it.id == editing }
         else -> null
     }
+    val draftIsNew = pendingDraft?.isNew == true || creating || draftRule?.id == "new"
+    val draftSample = pendingDraft?.sample?.takeIf { it.isNotBlank() } ?: editorSample
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            FloatingActionButton(onClick = { creating = true }) {
+            FloatingActionButton(onClick = {
+                editorSample = ""
+                creating = true
+            }) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_rule), tint = AmberInk)
             }
         },
@@ -120,6 +137,25 @@ fun RulesScreen(vm: BlockerViewModel) {
                 singleLine = true,
                 label = { Text(stringResource(R.string.search_rules)) },
             )
+            if (tags.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = tagFilter.isBlank(),
+                        onClick = { tagFilter = "" },
+                        label = { Text(stringResource(R.string.tag_all)) },
+                    )
+                    tags.forEach { tag ->
+                        FilterChip(
+                            selected = tagFilter.equals(tag, ignoreCase = true),
+                            onClick = { tagFilter = if (tagFilter.equals(tag, ignoreCase = true)) "" else tag },
+                            label = { Text(tag) },
+                        )
+                    }
+                }
+            }
             if (shown.isEmpty()) {
                 Text(stringResource(R.string.rules_empty), color = Mist, modifier = Modifier.padding(20.dp))
             } else {
@@ -130,7 +166,10 @@ fun RulesScreen(vm: BlockerViewModel) {
                         RuleRow(
                             rule = rule,
                             onToggle = { vm.setRuleEnabled(rule.id, it) },
-                            onEdit = { editing = rule.id },
+                            onEdit = {
+                                editorSample = ""
+                                editing = rule.id
+                            },
                             onDelete = { vm.deleteRule(rule.id) },
                         )
                     }
@@ -138,21 +177,29 @@ fun RulesScreen(vm: BlockerViewModel) {
             }
         }
     }
-    if (draft != null) {
-        RuleEditor(
-            initial = draft,
-            isNew = creating || draft.id == "new",
-            apps = vm.apps.collectAsState().value,
-            onDismiss = {
-                creating = false
-                editing = null
-            },
-            onSave = { rule ->
-                vm.upsertRule(rule)
-                creating = false
-                editing = null
-            },
-        )
+    if (draftRule != null) {
+        key(draftRule.id, draftIsNew, draftSample, draftRule.action.name) {
+            RuleEditor(
+                initial = draftRule,
+                isNew = draftIsNew,
+                initialSample = draftSample,
+                apps = vm.apps.collectAsState().value,
+                knownTags = tags,
+                onDismiss = {
+                    creating = false
+                    editing = null
+                    editorSample = ""
+                    vm.clearRuleDraft()
+                },
+                onSave = { rule ->
+                    vm.upsertRule(rule)
+                    creating = false
+                    editing = null
+                    editorSample = ""
+                    vm.clearRuleDraft()
+                },
+            )
+        }
     }
 }
 
@@ -186,6 +233,7 @@ private fun RuleRow(
                 )
                 Text(
                     listOfNotNull(
+                        rule.tag.trim().takeIf { it.isNotEmpty() },
                         roleLabel(rule.role),
                         rule.packageName ?: stringResource(R.string.all_apps),
                         modeLabel(rule.mode),
@@ -221,7 +269,9 @@ private fun RuleRow(
 private fun RuleEditor(
     initial: Rule,
     isNew: Boolean,
+    initialSample: String = "",
     apps: List<AppInfo>,
+    knownTags: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (Rule) -> Unit,
 ) {
@@ -236,7 +286,9 @@ private fun RuleEditor(
     var action by rememberSaveable { mutableStateOf(initial.action) }
     var replacement by rememberSaveable { mutableStateOf(initial.replacement) }
     var priority by rememberSaveable { mutableStateOf(initial.priority.toString()) }
+    var tag by rememberSaveable { mutableStateOf(initial.tag) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var sample by rememberSaveable { mutableStateOf(initialSample) }
     val regexCode = if (mode == MatchMode.REGEX) RuleEngine.validateRegex(pattern) else null
     val regexError = when (regexCode) {
         null -> null
@@ -316,6 +368,28 @@ private fun RuleEditor(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 singleLine = true,
             )
+            OutlinedTextField(
+                value = tag,
+                onValueChange = { tag = it.take(32) },
+                label = { Text(stringResource(R.string.tag)) },
+                supportingText = { Text(stringResource(R.string.tag_hint)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                singleLine = true,
+            )
+            if (knownTags.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    knownTags.forEach { known ->
+                        FilterChip(
+                            selected = tag.equals(known, ignoreCase = true),
+                            onClick = { tag = known },
+                            label = { Text(known) },
+                        )
+                    }
+                }
+            }
             Text(stringResource(R.string.scope), color = Mist, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = global, onClick = { global = true }, label = { Text(stringResource(R.string.all_apps)) })
@@ -402,7 +476,6 @@ private fun RuleEditor(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 singleLine = true,
             )
-            var sample by rememberSaveable { mutableStateOf("") }
             OutlinedTextField(
                 value = sample,
                 onValueChange = { sample = it },
@@ -422,6 +495,7 @@ private fun RuleEditor(
                     replacement = replacement,
                     role = role,
                     priority = priority.toIntOrNull() ?: 0,
+                    tag = tag.trim(),
                 )
                 val preview = RuleEngine.preview(draftRule, sample)
                 val previewLine = when {
@@ -459,6 +533,7 @@ private fun RuleEditor(
                                 replacement = replacement,
                                 role = role,
                                 priority = priority.toIntOrNull() ?: 0,
+                                tag = tag.trim(),
                             ),
                         )
                     },

@@ -46,6 +46,15 @@ data class Rule(
     val role: RuleRole,
     val priority: Int,
     val createdAt: Long,
+    /** Произвольная метка для фильтра списка правил. Пустая — без группы. */
+    val tag: String = "",
+)
+
+/** Черновик правила, открытый из журнала или FAB. */
+data class RuleDraft(
+    val rule: Rule,
+    val sample: String = "",
+    val isNew: Boolean = true,
 )
 
 data class BlockerConfig(

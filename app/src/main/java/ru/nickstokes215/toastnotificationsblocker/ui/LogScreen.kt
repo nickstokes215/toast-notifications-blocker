@@ -1,5 +1,6 @@
 package ru.nickstokes215.toastnotificationsblocker.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -32,25 +34,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.nickstokes215.toastnotificationsblocker.R
 import ru.nickstokes215.toastnotificationsblocker.model.MatchMode
 import ru.nickstokes215.toastnotificationsblocker.model.ToastEvent
 import ru.nickstokes215.toastnotificationsblocker.model.ToastStatus
+import ru.nickstokes215.toastnotificationsblocker.ui.theme.Amber
 import ru.nickstokes215.toastnotificationsblocker.ui.theme.Mist
 
 @Composable
 fun LogScreen(vm: BlockerViewModel) {
     val logs by vm.logs.collectAsState()
+    val ruleFilter by vm.logRuleFilter.collectAsState()
+    val activeRule = ruleFilter
     var query by rememberSaveable { mutableStateOf("") }
     var onlyBlocked by rememberSaveable { mutableStateOf(false) }
     var allowTarget by remember { mutableStateOf<ToastEvent?>(null) }
     val stats = remember(logs) { vm.dayStats() }
     val filtered = logs.filter { event ->
         val hay = "${event.packageName} ${event.text} ${event.resultText.orEmpty()} ${vm.labelOf(event.packageName)}".lowercase()
-        (query.isBlank() || hay.contains(query.trim().lowercase())) &&
-            (!onlyBlocked || event.status != ToastStatus.PASSED)
+        val textOk = query.isBlank() || hay.contains(query.trim().lowercase())
+        val statusOk = !onlyBlocked || event.status != ToastStatus.PASSED
+        val ruleOk = when {
+            activeRule == null -> true
+            activeRule.ruleId.isNotBlank() -> event.ruleId == activeRule.ruleId
+            else -> event.ruleName == activeRule.ruleName
+        }
+        textOk && statusOk && ruleOk
     }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -87,17 +99,43 @@ fun LogScreen(vm: BlockerViewModel) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
-                selected = !onlyBlocked,
-                onClick = { onlyBlocked = false },
+                selected = !onlyBlocked && activeRule == null,
+                onClick = {
+                    onlyBlocked = false
+                    vm.clearLogRuleFilter()
+                },
                 label = { Text(stringResource(R.string.filter_all)) },
             )
             FilterChip(
-                selected = onlyBlocked,
-                onClick = { onlyBlocked = true },
+                selected = onlyBlocked && activeRule == null,
+                onClick = {
+                    onlyBlocked = true
+                    vm.clearLogRuleFilter()
+                },
                 label = { Text(stringResource(R.string.filter_hit)) },
             )
+            if (activeRule != null) {
+                FilterChip(
+                    selected = true,
+                    onClick = { vm.clearLogRuleFilter() },
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.filter_rule,
+                                displayRuleName(activeRule.ruleName.ifBlank { activeRule.ruleId }),
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.filter_clear))
+                    },
+                )
+            }
         }
         if (filtered.isEmpty()) {
             Text(
@@ -151,13 +189,30 @@ fun LogScreen(vm: BlockerViewModel) {
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
-                        Text(
-                            "${formatClock(event.timestamp)} · ${kindLabel(event.kind)}" +
-                                (event.ruleName?.let { " · ${displayRuleName(it)}" } ?: ""),
-                            color = Mist,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
+                        Row(
+                            Modifier.padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${formatClock(event.timestamp)} · ${kindLabel(event.kind)}",
+                                color = Mist,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            if (!event.ruleName.isNullOrBlank() || !event.ruleId.isNullOrBlank()) {
+                                Text(" · ", color = Mist, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    displayRuleName(event.ruleName ?: event.ruleId.orEmpty()),
+                                    color = Amber,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textDecoration = TextDecoration.Underline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable {
+                                        vm.filterLogByRule(event.ruleId, event.ruleName)
+                                    },
+                                )
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             EdgeButton(
                                 stringResource(R.string.block),
@@ -165,6 +220,12 @@ fun LogScreen(vm: BlockerViewModel) {
                                 modifier = Modifier.weight(1f),
                                 enabled = event.text.isNotBlank(),
                                 tone = EdgeTone.Danger,
+                            )
+                            EdgeButton(
+                                stringResource(R.string.replace_action),
+                                { vm.openReplaceFromLog(event) },
+                                modifier = Modifier.weight(1f),
+                                enabled = event.text.isNotBlank(),
                             )
                             EdgeButton(
                                 stringResource(R.string.unblock),

@@ -128,6 +128,7 @@ object ConfigJson {
             role = enumOr(RuleRole.entries.toTypedArray(), item.optString("role"), RuleRole.FILTER),
             priority = item.optInt("priority", 0),
             createdAt = item.optLong("createdAt", 0L),
+            tag = item.optString("tag").trim(),
         )
     }
 
@@ -145,6 +146,7 @@ object ConfigJson {
         obj.put("role", rule.role.name)
         obj.put("priority", rule.priority)
         obj.put("createdAt", rule.createdAt)
+        obj.put("tag", rule.tag)
         return obj
     }
 

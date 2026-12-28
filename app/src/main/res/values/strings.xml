@@ -8,7 +8,7 @@
     <string name="tab_apps">Apps</string>
     <string name="tab_settings">Settings</string>
 
-    <string name="log_subtitle">Latest intercepted toasts. From a row you can quickly block or allow the text.</string>
+    <string name="log_subtitle">Latest intercepted toasts. Block, open a replace rule, or allow the text. Tap a rule name to see only its hits.</string>
     <string name="refresh">Refresh</string>
     <string name="search_log">Search text or package</string>
     <string name="filter_all">All</string>
@@ -17,7 +17,13 @@
     <string name="search_empty">No matches.</string>
     <string name="no_text">— no text —</string>
     <string name="block">Block</string>
+    <string name="replace_action">Replace</string>
     <string name="unblock">Unblock</string>
+    <string name="filter_rule">Rule: %1$s</string>
+    <string name="filter_clear">Clear filter</string>
+    <string name="tag">Group</string>
+    <string name="tag_hint">Optional label to filter the list (System, ANR, games…).</string>
+    <string name="tag_all">All groups</string>
     <string name="unblock_title">Unblock toast</string>
     <string name="unblock_hint">The package can stay blocked. Choose what to let through.</string>
     <string name="allow_exact">This text only</string>

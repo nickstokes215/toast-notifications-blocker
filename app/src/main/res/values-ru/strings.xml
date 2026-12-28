@@ -8,7 +8,7 @@
     <string name="tab_apps">Приложения</string>
     <string name="tab_settings">Настройки</string>
 
-    <string name="log_subtitle">Последние перехваченные тосты. Из записи можно быстро заблокировать или разрешить текст.</string>
+    <string name="log_subtitle">Последние перехваченные тосты. Блок, открыть замену или разрешить текст. Нажмите имя правила — только его срабатывания.</string>
     <string name="refresh">Обновить</string>
     <string name="search_log">Поиск по тексту или пакету</string>
     <string name="filter_all">Все</string>
@@ -17,7 +17,13 @@
     <string name="search_empty">Ничего не нашлось.</string>
     <string name="no_text">— без текста —</string>
     <string name="block">Заблокировать</string>
+    <string name="replace_action">Заменить</string>
     <string name="unblock">Разблокировать</string>
+    <string name="filter_rule">Правило: %1$s</string>
+    <string name="filter_clear">Сбросить фильтр</string>
+    <string name="tag">Группа</string>
+    <string name="tag_hint">Необязательная метка для фильтра списка (Система, ANR, игры…).</string>
+    <string name="tag_all">Все группы</string>
     <string name="unblock_title">Разблокировать тост</string>
     <string name="unblock_hint">Пакет может остаться заблокированным. Выберите, что именно пропустить.</string>
     <string name="allow_exact">Только этот текст</string>
