@@ -213,26 +213,28 @@ fun LogScreen(vm: BlockerViewModel) {
                                 )
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EdgeButton(
-                                stringResource(R.string.block),
-                                { vm.quickBlockText(event.packageName, event.text) },
-                                modifier = Modifier.weight(1f),
-                                enabled = event.text.isNotBlank(),
-                                tone = EdgeTone.Danger,
-                            )
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                EdgeButton(
+                                    stringResource(R.string.block),
+                                    { vm.quickBlockText(event.packageName, event.text) },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = event.text.isNotBlank(),
+                                    tone = EdgeTone.Danger,
+                                )
+                                EdgeButton(
+                                    stringResource(R.string.unblock),
+                                    { allowTarget = event },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = event.text.isNotBlank(),
+                                    tone = EdgeTone.Ok,
+                                )
+                            }
                             EdgeButton(
                                 stringResource(R.string.replace_action),
                                 { vm.openReplaceFromLog(event) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                                 enabled = event.text.isNotBlank(),
-                            )
-                            EdgeButton(
-                                stringResource(R.string.unblock),
-                                { allowTarget = event },
-                                modifier = Modifier.weight(1f),
-                                enabled = event.text.isNotBlank(),
-                                tone = EdgeTone.Ok,
                             )
                         }
                     }
