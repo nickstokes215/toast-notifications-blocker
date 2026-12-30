@@ -168,4 +168,11 @@
     <string name="msg_backup_fail">Не удалось записать %1$s</string>
     <string name="msg_restore_ok">Копия восстановлена</string>
     <string name="msg_restore_fail">Нет файла %1$s</string>
+    <string name="opt_pause">Пауза</string>
+    <string name="opt_pause_hint">Модуль остаётся включённым в LSPosed, но тосты не блокируются, не заменяются и не пишутся в журнал.</string>
+    <string name="pause_banner">Пауза: тосты не трогаются</string>
+    <string name="opt_collapse">Схлопывать одинаковые записи</string>
+    <string name="opt_collapse_hint">Один пакет, текст и результат — одна строка с ×N.</string>
+    <string name="opt_hits">Считать срабатывания</string>
+    <string name="opt_hits_hint">Счётчик у каждого правила за всё время. Выключение тумблера число не стирает.</string>
 </resources>

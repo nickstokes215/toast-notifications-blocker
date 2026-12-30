@@ -25,6 +25,9 @@ class CompiledConfig internal constructor(
     val blockedApps: Set<String> = source.appBlocks.map { it.lowercase() }.toSet()
 
     fun decide(packageName: String, text: String?): Decision {
+        if (source.paused) {
+            return Decision(ToastStatus.PASSED, null, null, null)
+        }
         val pkg = packageName.ifBlank { "unknown" }
         if (isListed(whitelist, pkg)) {
             return Decision(ToastStatus.PASSED, null, null, "whitelist")

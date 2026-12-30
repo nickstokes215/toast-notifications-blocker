@@ -64,6 +64,12 @@ data class BlockerConfig(
     val logLimit: Int,
     val token: String,
     val verbose: Boolean,
+    /** Не трогать тосты: хук пропускает всё и не пишет журнал. */
+    val paused: Boolean = false,
+    /** Склеивать одинаковые строки журнала в одну с числом повторов. */
+    val collapseLog: Boolean = false,
+    /** Копить число срабатываний каждого правила. */
+    val countHits: Boolean = false,
     val whitelist: List<String>,
     val appBlocks: List<String>,
     val rules: List<Rule>,

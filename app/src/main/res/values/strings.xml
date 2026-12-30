@@ -168,4 +168,11 @@
     <string name="msg_backup_fail">Could not write %1$s</string>
     <string name="msg_restore_ok">Backup restored</string>
     <string name="msg_restore_fail">No backup at %1$s</string>
+    <string name="opt_pause">Pause</string>
+    <string name="opt_pause_hint">Leave the module on in LSPosed, but do not block, replace, or log toasts.</string>
+    <string name="pause_banner">Paused: toasts are left alone</string>
+    <string name="opt_collapse">Collapse identical log rows</string>
+    <string name="opt_collapse_hint">Same package, text and result become one row with ×N.</string>
+    <string name="opt_hits">Count rule hits</string>
+    <string name="opt_hits_hint">Lifetime counter on each rule. Stays saved when the switch is off.</string>
 </resources>

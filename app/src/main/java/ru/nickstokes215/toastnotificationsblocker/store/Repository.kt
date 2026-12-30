@@ -20,6 +20,7 @@ import java.util.concurrent.Executors
 class Repository private constructor(private val app: Context) {
     private val storage = app.createDeviceProtectedStorageContext()
     private val logFile = File(storage.filesDir, Ids.LOG_NAME)
+    private val hitsFile = File(storage.filesDir, "hits.json")
     private val lock = Any()
     private val rootPublish = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "toast-blocker-root").apply { isDaemon = true }
@@ -28,10 +29,12 @@ class Repository private constructor(private val app: Context) {
 
     private val _config = MutableStateFlow(readConfig())
     private val _logs = MutableStateFlow(readLogs())
+    private val _hits = MutableStateFlow(readHits())
     private val _root = MutableStateFlow<Boolean?>(null)
 
     val config: StateFlow<BlockerConfig> = _config.asStateFlow()
     val logs: StateFlow<List<ToastEvent>> = _logs.asStateFlow()
+    val hits: StateFlow<Map<String, Long>> = _hits.asStateFlow()
     val rootAvailable: StateFlow<Boolean?> = _root.asStateFlow()
 
     fun token(): String = _config.value.token
@@ -109,6 +112,18 @@ class Repository private constructor(private val app: Context) {
         update { it.copy(verbose = verbose) }
     }
 
+    fun setPaused(paused: Boolean) {
+        update { it.copy(paused = paused) }
+    }
+
+    fun setCollapseLog(collapse: Boolean) {
+        update { it.copy(collapseLog = collapse) }
+    }
+
+    fun setCountHits(count: Boolean) {
+        update { it.copy(countHits = count) }
+    }
+
     fun importJson(raw: String) {
         val parsed = ConfigJson.parse(raw, keepToken = _config.value.token)
         update { parsed.copy(token = parsed.token.ifBlank { it.token }) }
@@ -153,6 +168,7 @@ class Repository private constructor(private val app: Context) {
 
     fun append(event: ToastEvent) {
         synchronized(lock) {
+            absorb(_logs.value, listOf(event))
             val merged = merge(_logs.value, listOf(event), _config.value.logLimit)
             _logs.value = merged
             writeLogs(merged)
@@ -162,6 +178,7 @@ class Repository private constructor(private val app: Context) {
     fun mergeEvents(events: List<ToastEvent>) {
         if (events.isEmpty()) return
         synchronized(lock) {
+            absorb(_logs.value, events)
             val merged = merge(_logs.value, events, _config.value.logLimit)
             _logs.value = merged
             writeLogs(merged)
@@ -189,6 +206,8 @@ class Repository private constructor(private val app: Context) {
         _root.value = true
         return try {
             mergeEvents(ConfigJson.parseEvents(raw))
+            val hitsRaw = RootBridge.readSystemHits()
+            if (hitsRaw != null) mergeRemoteHits(ConfigJson.parseHits(hitsRaw))
             true
         } catch (t: Throwable) {
             Log.w(TAG, "root log parse", t)
@@ -303,6 +322,56 @@ class Repository private constructor(private val app: Context) {
         }
         if (unlocked) out.add(app)
         return out
+    }
+
+    private fun absorb(current: List<ToastEvent>, incoming: List<ToastEvent>) {
+        if (!_config.value.countHits) return
+        val known = HashSet<Long>(current.size)
+        for (event in current) known.add(event.id)
+        val fresh = incoming.filter { it.id !in known && !it.ruleId.isNullOrBlank() }
+        if (fresh.isEmpty()) return
+        val next = HashMap(_hits.value)
+        for (event in fresh) {
+            val id = event.ruleId ?: continue
+            next[id] = (next[id] ?: 0L) + 1L
+        }
+        _hits.value = next
+        writeHits(next)
+    }
+
+    private fun mergeRemoteHits(remote: Map<String, Long>) {
+        if (remote.isEmpty()) return
+        synchronized(lock) {
+            val next = HashMap(_hits.value)
+            for ((id, count) in remote) {
+                next[id] = maxOf(next[id] ?: 0L, count)
+            }
+            _hits.value = next
+            writeHits(next)
+        }
+    }
+
+    private fun readHits(): Map<String, Long> {
+        return try {
+            if (!hitsFile.exists()) emptyMap() else ConfigJson.parseHits(hitsFile.readText())
+        } catch (t: Throwable) {
+            Log.e(TAG, "hits read", t)
+            emptyMap()
+        }
+    }
+
+    private fun writeHits(hits: Map<String, Long>) {
+        try {
+            val tmp = File(storage.filesDir, "hits.json.tmp")
+            tmp.writeText(ConfigJson.hitsToJson(hits))
+            if (hitsFile.exists()) hitsFile.delete()
+            if (!tmp.renameTo(hitsFile)) {
+                hitsFile.writeText(tmp.readText())
+                tmp.delete()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "hits write", t)
+        }
     }
 
     private fun readLogs(): List<ToastEvent> {

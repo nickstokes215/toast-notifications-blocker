@@ -8,6 +8,7 @@ object Ids {
     const val SYSTEM_DIR = "/data/system/toast_blocker"
     const val CONFIG_FILE = "/data/system/toast_blocker/config.json"
     const val LOG_FILE = "/data/system/toast_blocker/log.json"
+    const val HITS_FILE = "/data/system/toast_blocker/hits.json"
     const val AUTHORITY = "ru.nickstokes215.toastnotificationsblocker.config"
     const val ACTION_LOG = "ru.nickstokes215.toastnotificationsblocker.action.LOG_EVENT"
     const val ACTION_DUMP = "ru.nickstokes215.toastnotificationsblocker.action.LOG_DUMP"

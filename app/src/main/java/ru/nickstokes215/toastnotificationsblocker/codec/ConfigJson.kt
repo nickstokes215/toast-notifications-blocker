@@ -45,6 +45,9 @@ object ConfigJson {
             logLimit = root.optInt("logLimit", 200).coerceIn(20, 1000),
             token = token,
             verbose = root.optBoolean("verbose", false),
+            paused = root.optBoolean("paused", false),
+            collapseLog = root.optBoolean("collapseLog", false),
+            countHits = root.optBoolean("countHits", false),
             whitelist = readStrings(root.optJSONArray("whitelist")),
             appBlocks = readStrings(root.optJSONArray("appBlocks")),
             rules = rules,
@@ -59,12 +62,37 @@ object ConfigJson {
         root.put("logLimit", config.logLimit)
         root.put("token", config.token)
         root.put("verbose", config.verbose)
+        root.put("paused", config.paused)
+        root.put("collapseLog", config.collapseLog)
+        root.put("countHits", config.countHits)
         root.put("whitelist", JSONArray(config.whitelist))
         root.put("appBlocks", JSONArray(config.appBlocks))
         val rules = JSONArray()
         for (rule in config.rules) rules.put(ruleToJson(rule))
         root.put("rules", rules)
         return root.toString()
+    }
+
+    fun hitsToJson(hits: Map<String, Long>): String {
+        val root = JSONObject()
+        for ((id, count) in hits) {
+            if (id.isNotBlank() && count > 0L) root.put(id, count)
+        }
+        return root.toString()
+    }
+
+    fun parseHits(raw: String): Map<String, Long> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed == "{}") return emptyMap()
+        val root = JSONObject(trimmed)
+        val out = HashMap<String, Long>()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val count = root.optLong(key, 0L)
+            if (key.isNotBlank() && count > 0L) out[key] = count
+        }
+        return out
     }
 
     fun eventToJson(event: ToastEvent): JSONObject {

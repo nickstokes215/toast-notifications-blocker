@@ -54,6 +54,7 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository.get(app)
     val config = repo.config
     val logs = repo.logs
+    val hits = repo.hits
     val rootAvailable = repo.rootAvailable
 
     private val _status = MutableStateFlow(ModuleProbe.read(app))
@@ -128,6 +129,12 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
     fun setLogLimit(limit: Int) = repo.setLogLimit(limit)
 
     fun setVerbose(verbose: Boolean) = repo.setVerbose(verbose)
+
+    fun setPaused(paused: Boolean) = repo.setPaused(paused)
+
+    fun setCollapseLog(collapse: Boolean) = repo.setCollapseLog(collapse)
+
+    fun setCountHits(count: Boolean) = repo.setCountHits(count)
 
     fun clearLogs() {
         repo.clearLogs()

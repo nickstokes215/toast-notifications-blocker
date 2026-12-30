@@ -70,6 +70,7 @@ import java.util.UUID
 @Composable
 fun RulesScreen(vm: BlockerViewModel) {
     val config by vm.config.collectAsState()
+    val hits by vm.hits.collectAsState()
     val pendingDraft by vm.ruleDraft.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var tagFilter by rememberSaveable { mutableStateOf("") }
@@ -165,6 +166,7 @@ fun RulesScreen(vm: BlockerViewModel) {
                     items(shown, key = { it.id }) { rule ->
                         RuleRow(
                             rule = rule,
+                            hits = if (config.countHits) hits[rule.id] ?: 0L else null,
                             onToggle = { vm.setRuleEnabled(rule.id, it) },
                             onEdit = {
                                 editorSample = ""
@@ -206,6 +208,7 @@ fun RulesScreen(vm: BlockerViewModel) {
 @Composable
 private fun RuleRow(
     rule: Rule,
+    hits: Long?,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -238,6 +241,7 @@ private fun RuleRow(
                         rule.packageName ?: stringResource(R.string.all_apps),
                         modeLabel(rule.mode),
                         if (rule.role == RuleRole.FILTER) actionLabel(rule.action) else null,
+                        hits?.let { "×$it" },
                     ).joinToString(" · "),
                     color = Mist,
                     style = MaterialTheme.typography.labelMedium,

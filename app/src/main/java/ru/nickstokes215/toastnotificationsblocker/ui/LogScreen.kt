@@ -47,6 +47,7 @@ import ru.nickstokes215.toastnotificationsblocker.ui.theme.Mist
 @Composable
 fun LogScreen(vm: BlockerViewModel) {
     val logs by vm.logs.collectAsState()
+    val config by vm.config.collectAsState()
     val ruleFilter by vm.logRuleFilter.collectAsState()
     val activeRule = ruleFilter
     var query by rememberSaveable { mutableStateOf("") }
@@ -64,6 +65,7 @@ fun LogScreen(vm: BlockerViewModel) {
         }
         textOk && statusOk && ruleOk
     }
+    val rows = if (config.collapseLog) collapseLog(filtered) else filtered.map { LogGroup(it, 1) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp),
@@ -72,6 +74,14 @@ fun LogScreen(vm: BlockerViewModel) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.tab_log), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.log_subtitle), color = Mist, style = MaterialTheme.typography.bodyMedium)
+            if (config.paused) {
+                Text(
+                    stringResource(R.string.pause_banner),
+                    color = Amber,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             }
             IconButton(onClick = vm::sync) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
@@ -149,7 +159,8 @@ fun LogScreen(vm: BlockerViewModel) {
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(filtered, key = { it.id }) { event ->
+                items(rows, key = { it.event.id }) { row ->
+                    val event = row.event
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -194,7 +205,8 @@ fun LogScreen(vm: BlockerViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${formatClock(event.timestamp)} · ${kindLabel(event.kind)}",
+                                "${formatClock(event.timestamp)} · ${kindLabel(event.kind)}" +
+                                    if (row.count > 1) " · ×${row.count}" else "",
                                 color = Mist,
                                 style = MaterialTheme.typography.labelMedium,
                             )
@@ -275,4 +287,26 @@ fun LogScreen(vm: BlockerViewModel) {
             )
         }
     }
+}
+
+private data class LogGroup(val event: ToastEvent, val count: Int)
+
+private fun collapseLog(events: List<ToastEvent>): List<LogGroup> {
+    val grouped = LinkedHashMap<String, LogGroup>()
+    for (event in events) {
+        val key = listOf(
+            event.packageName,
+            event.text,
+            event.resultText.orEmpty(),
+            event.status.name,
+            event.ruleId.orEmpty(),
+        ).joinToString("\u0000")
+        val previous = grouped[key]
+        if (previous == null) {
+            grouped[key] = LogGroup(event, 1)
+        } else {
+            grouped[key] = previous.copy(count = previous.count + 1)
+        }
+    }
+    return grouped.values.toList()
 }

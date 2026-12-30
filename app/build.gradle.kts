@@ -21,9 +21,9 @@ android {
         minSdk = 31
         targetSdk = 35
         // Служебный счётчик. Не показывать вместо номера из журнала.
-        versionCode = 16
+        versionCode = 17
         // Человеческий номер. Совпадает с журналом. Упаковщик эту строку принимает.
-        versionName = "1.04"
+        versionName = "1.05"
     }
 
     val keystorePath = System.getenv("TNB_KEYSTORE")

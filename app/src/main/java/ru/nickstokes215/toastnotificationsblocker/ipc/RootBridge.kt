@@ -70,6 +70,14 @@ object RootBridge {
         return body
     }
 
+    fun readSystemHits(): String? {
+        val result = runSuResult("cat ${Ids.HITS_FILE}", 4) ?: return null
+        if (result.exitCode != 0) return null
+        val body = result.output.trim()
+        if (!body.startsWith("{")) return null
+        return body
+    }
+
     /** Пишет текст в фиксированный путь через su (mkdir + heredoc-safe через base64 не нужен — короткий JSON). */
     fun writeTextFile(path: String, body: String): Boolean {
         if (!safePath(path)) return false

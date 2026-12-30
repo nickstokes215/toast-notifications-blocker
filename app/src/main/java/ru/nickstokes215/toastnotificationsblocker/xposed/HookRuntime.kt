@@ -146,6 +146,9 @@ object HookRuntime {
             }
         }
         val config = compiled.source
+        if (config.paused) return
+        val ruleId = event.ruleId
+        if (config.countHits && !ruleId.isNullOrBlank()) bumpHit(ruleId)
         synchronized(logLock) {
             memoryLog.addFirst(event)
             while (memoryLog.size > config.logLimit) memoryLog.removeLast()
@@ -285,6 +288,50 @@ object HookRuntime {
             } catch (t: Throwable) {
                 XposedBridge.log(t)
             }
+        }
+    }
+
+    private val hitsLock = Any()
+    private val hits = HashMap<String, Long>()
+    private var hitsReady = false
+
+    private fun bumpHit(ruleId: String) {
+        val snapshot = synchronized(hitsLock) {
+            if (!hitsReady) {
+                hits.putAll(readHitsFile())
+                hitsReady = true
+            }
+            hits[ruleId] = (hits[ruleId] ?: 0L) + 1L
+            HashMap(hits)
+        }
+        io.execute {
+            try {
+                writeHitsFile(snapshot)
+            } catch (t: Throwable) {
+                XposedBridge.log(t)
+            }
+        }
+    }
+
+    private fun readHitsFile(): Map<String, Long> {
+        return try {
+            val file = File(Ids.HITS_FILE)
+            if (!file.canRead()) emptyMap() else ConfigJson.parseHits(file.readText())
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    private fun writeHitsFile(snapshot: Map<String, Long>) {
+        val dir = File(Ids.SYSTEM_DIR)
+        if (!dir.exists() && !dir.mkdirs()) return
+        val tmp = File(dir, "hits.json.tmp")
+        tmp.writeText(ConfigJson.hitsToJson(snapshot))
+        val dest = File(Ids.HITS_FILE)
+        if (dest.exists()) dest.delete()
+        if (!tmp.renameTo(dest)) {
+            dest.writeText(tmp.readText())
+            tmp.delete()
         }
     }
 

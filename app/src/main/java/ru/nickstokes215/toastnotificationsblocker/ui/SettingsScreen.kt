@@ -143,6 +143,27 @@ fun SettingsScreen(vm: BlockerViewModel) {
             }
             EdgeSwitch(checked = config.verbose, onCheckedChange = vm::setVerbose)
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.opt_pause))
+                Text(stringResource(R.string.opt_pause_hint), color = Mist, style = MaterialTheme.typography.bodySmall)
+            }
+            EdgeSwitch(checked = config.paused, onCheckedChange = vm::setPaused)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.opt_collapse))
+                Text(stringResource(R.string.opt_collapse_hint), color = Mist, style = MaterialTheme.typography.bodySmall)
+            }
+            EdgeSwitch(checked = config.collapseLog, onCheckedChange = vm::setCollapseLog)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.opt_hits))
+                Text(stringResource(R.string.opt_hits_hint), color = Mist, style = MaterialTheme.typography.bodySmall)
+            }
+            EdgeSwitch(checked = config.countHits, onCheckedChange = vm::setCountHits)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EdgeButton(stringResource(R.string.export), { export.launch("toast-blocker-rules.json") })
             EdgeButton(stringResource(R.string.import_rules), { import.launch(arrayOf("application/json", "text/*")) })
