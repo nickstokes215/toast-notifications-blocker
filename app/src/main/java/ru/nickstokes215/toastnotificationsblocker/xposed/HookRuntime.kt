@@ -25,6 +25,7 @@ import java.lang.reflect.Method
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONObject
 
 /**
  * Состояние хука живёт в процессе system_server / приложения.
@@ -265,6 +266,7 @@ object HookRuntime {
         loadedVersion = parsed.version
         channel = from
         diag = diag.substringBefore(" cfg=") + " cfg=$channel v=$loadedVersion"
+        noteEpoch(parsed.hitsEpoch)
         if (from == "xsp") mirrorConfig(json)
     }
 
@@ -294,39 +296,70 @@ object HookRuntime {
     private val hitsLock = Any()
     private val hits = HashMap<String, Long>()
     private var hitsReady = false
+    private var seenEpoch = Long.MIN_VALUE
 
-    private fun bumpHit(ruleId: String) {
+    private fun noteEpoch(epoch: Long) {
         val snapshot = synchronized(hitsLock) {
-            if (!hitsReady) {
-                hits.putAll(readHitsFile())
-                hitsReady = true
-            }
-            hits[ruleId] = (hits[ruleId] ?: 0L) + 1L
+            ensureHitsLoaded()
+            if (seenEpoch == epoch) return
+            hits.clear()
+            seenEpoch = epoch
             HashMap(hits)
         }
         io.execute {
             try {
-                writeHitsFile(snapshot)
+                writeHitsFile(snapshot, epoch)
             } catch (t: Throwable) {
                 XposedBridge.log(t)
             }
         }
     }
 
-    private fun readHitsFile(): Map<String, Long> {
-        return try {
-            val file = File(Ids.HITS_FILE)
-            if (!file.canRead()) emptyMap() else ConfigJson.parseHits(file.readText())
-        } catch (_: Throwable) {
-            emptyMap()
+    private fun bumpHit(ruleId: String) {
+        val epoch = compiled.source.hitsEpoch
+        val snapshot = synchronized(hitsLock) {
+            ensureHitsLoaded()
+            if (seenEpoch != epoch) {
+                hits.clear()
+                seenEpoch = epoch
+            }
+            hits[ruleId] = (hits[ruleId] ?: 0L) + 1L
+            HashMap(hits)
+        }
+        io.execute {
+            try {
+                writeHitsFile(snapshot, epoch)
+            } catch (t: Throwable) {
+                XposedBridge.log(t)
+            }
         }
     }
 
-    private fun writeHitsFile(snapshot: Map<String, Long>) {
+    private fun ensureHitsLoaded() {
+        if (hitsReady) return
+        val file = File(Ids.HITS_FILE)
+        if (file.canRead()) {
+            val raw = try {
+                file.readText()
+            } catch (_: Throwable) {
+                ""
+            }
+            if (raw.isNotBlank()) {
+                hits.putAll(ConfigJson.parseHits(raw))
+                seenEpoch = ConfigJson.hitsEpochOf(raw)
+            }
+        }
+        if (seenEpoch == Long.MIN_VALUE) seenEpoch = 0L
+        hitsReady = true
+    }
+
+    private fun writeHitsFile(snapshot: Map<String, Long>, epoch: Long) {
         val dir = File(Ids.SYSTEM_DIR)
         if (!dir.exists() && !dir.mkdirs()) return
+        val body = JSONObject(ConfigJson.hitsToJson(snapshot))
+        body.put("_epoch", epoch)
         val tmp = File(dir, "hits.json.tmp")
-        tmp.writeText(ConfigJson.hitsToJson(snapshot))
+        tmp.writeText(body.toString())
         val dest = File(Ids.HITS_FILE)
         if (dest.exists()) dest.delete()
         if (!tmp.renameTo(dest)) {

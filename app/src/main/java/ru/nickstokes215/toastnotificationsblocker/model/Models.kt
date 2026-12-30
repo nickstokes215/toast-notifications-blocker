@@ -70,6 +70,8 @@ data class BlockerConfig(
     val collapseLog: Boolean = false,
     /** Копить число срабатываний каждого правила. */
     val countHits: Boolean = false,
+    /** Поколение счётчиков. Увеличение сбрасывает числа в хуке. */
+    val hitsEpoch: Long = 0L,
     val whitelist: List<String>,
     val appBlocks: List<String>,
     val rules: List<Rule>,

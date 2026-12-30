@@ -164,6 +164,13 @@ fun SettingsScreen(vm: BlockerViewModel) {
             }
             EdgeSwitch(checked = config.countHits, onCheckedChange = vm::setCountHits)
         }
+        if (config.countHits) {
+            EdgeButton(
+                stringResource(R.string.reset_hits),
+                vm::resetHits,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EdgeButton(stringResource(R.string.export), { export.launch("toast-blocker-rules.json") })
             EdgeButton(stringResource(R.string.import_rules), { import.launch(arrayOf("application/json", "text/*")) })

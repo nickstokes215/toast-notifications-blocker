@@ -136,6 +136,11 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCountHits(count: Boolean) = repo.setCountHits(count)
 
+    fun resetHits() {
+        repo.resetHits()
+        tell(strings.getString(R.string.msg_hits_reset))
+    }
+
     fun clearLogs() {
         repo.clearLogs()
         tell(strings.getString(R.string.msg_log_cleared))

@@ -175,4 +175,7 @@
     <string name="opt_collapse_hint">Same package, text and result become one row with ×N.</string>
     <string name="opt_hits">Count rule hits</string>
     <string name="opt_hits_hint">Lifetime counter on each rule. Stays saved when the switch is off.</string>
+    <string name="sort_hits">By hits</string>
+    <string name="reset_hits">Reset counters</string>
+    <string name="msg_hits_reset">Counters reset</string>
 </resources>

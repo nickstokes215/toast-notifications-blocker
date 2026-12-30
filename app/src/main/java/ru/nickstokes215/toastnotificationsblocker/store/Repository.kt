@@ -124,6 +124,14 @@ class Repository private constructor(private val app: Context) {
         update { it.copy(countHits = count) }
     }
 
+    fun resetHits() {
+        synchronized(lock) {
+            _hits.value = emptyMap()
+            writeHits(emptyMap())
+        }
+        update { it.copy(hitsEpoch = it.hitsEpoch + 1L) }
+    }
+
     fun importJson(raw: String) {
         val parsed = ConfigJson.parse(raw, keepToken = _config.value.token)
         update { parsed.copy(token = parsed.token.ifBlank { it.token }) }
@@ -207,7 +215,12 @@ class Repository private constructor(private val app: Context) {
         return try {
             mergeEvents(ConfigJson.parseEvents(raw))
             val hitsRaw = RootBridge.readSystemHits()
-            if (hitsRaw != null) mergeRemoteHits(ConfigJson.parseHits(hitsRaw))
+            if (hitsRaw != null) {
+                val remoteEpoch = ConfigJson.hitsEpochOf(hitsRaw)
+                if (remoteEpoch >= _config.value.hitsEpoch) {
+                    mergeRemoteHits(ConfigJson.parseHits(hitsRaw))
+                }
+            }
             true
         } catch (t: Throwable) {
             Log.w(TAG, "root log parse", t)

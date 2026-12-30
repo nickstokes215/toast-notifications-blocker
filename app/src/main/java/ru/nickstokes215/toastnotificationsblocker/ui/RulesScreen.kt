@@ -74,6 +74,7 @@ fun RulesScreen(vm: BlockerViewModel) {
     val pendingDraft by vm.ruleDraft.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var tagFilter by rememberSaveable { mutableStateOf("") }
+    var sortByHits by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var editorSample by rememberSaveable { mutableStateOf("") }
@@ -85,6 +86,11 @@ fun RulesScreen(vm: BlockerViewModel) {
         val textOk = query.isBlank() || hay.contains(query.trim().lowercase())
         val tagOk = tagFilter.isBlank() || rule.tag.trim().equals(tagFilter, ignoreCase = true)
         textOk && tagOk
+    }
+    val ordered = if (config.countHits && sortByHits) {
+        shown.sortedWith(compareByDescending<Rule> { hits[it.id] ?: 0L }.thenBy { it.name })
+    } else {
+        shown
     }
     val draftRule: Rule? = when {
         pendingDraft != null -> pendingDraft!!.rule
@@ -138,21 +144,30 @@ fun RulesScreen(vm: BlockerViewModel) {
                 singleLine = true,
                 label = { Text(stringResource(R.string.search_rules)) },
             )
-            if (tags.isNotEmpty()) {
+            if (tags.isNotEmpty() || config.countHits) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
-                        selected = tagFilter.isBlank(),
-                        onClick = { tagFilter = "" },
-                        label = { Text(stringResource(R.string.tag_all)) },
-                    )
-                    tags.forEach { tag ->
+                    if (tags.isNotEmpty()) {
                         FilterChip(
-                            selected = tagFilter.equals(tag, ignoreCase = true),
-                            onClick = { tagFilter = if (tagFilter.equals(tag, ignoreCase = true)) "" else tag },
-                            label = { Text(tag) },
+                            selected = tagFilter.isBlank(),
+                            onClick = { tagFilter = "" },
+                            label = { Text(stringResource(R.string.tag_all)) },
+                        )
+                        tags.forEach { tag ->
+                            FilterChip(
+                                selected = tagFilter.equals(tag, ignoreCase = true),
+                                onClick = { tagFilter = if (tagFilter.equals(tag, ignoreCase = true)) "" else tag },
+                                label = { Text(tag) },
+                            )
+                        }
+                    }
+                    if (config.countHits) {
+                        FilterChip(
+                            selected = sortByHits,
+                            onClick = { sortByHits = !sortByHits },
+                            label = { Text(stringResource(R.string.sort_hits)) },
                         )
                     }
                 }
@@ -163,7 +178,7 @@ fun RulesScreen(vm: BlockerViewModel) {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
                 ) {
-                    items(shown, key = { it.id }) { rule ->
+                    items(ordered, key = { it.id }) { rule ->
                         RuleRow(
                             rule = rule,
                             hits = if (config.countHits) hits[rule.id] ?: 0L else null,

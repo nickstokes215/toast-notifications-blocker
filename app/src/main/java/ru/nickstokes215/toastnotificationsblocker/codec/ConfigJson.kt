@@ -48,6 +48,7 @@ object ConfigJson {
             paused = root.optBoolean("paused", false),
             collapseLog = root.optBoolean("collapseLog", false),
             countHits = root.optBoolean("countHits", false),
+            hitsEpoch = root.optLong("hitsEpoch", 0L),
             whitelist = readStrings(root.optJSONArray("whitelist")),
             appBlocks = readStrings(root.optJSONArray("appBlocks")),
             rules = rules,
@@ -65,6 +66,7 @@ object ConfigJson {
         root.put("paused", config.paused)
         root.put("collapseLog", config.collapseLog)
         root.put("countHits", config.countHits)
+        root.put("hitsEpoch", config.hitsEpoch)
         root.put("whitelist", JSONArray(config.whitelist))
         root.put("appBlocks", JSONArray(config.appBlocks))
         val rules = JSONArray()
@@ -89,10 +91,21 @@ object ConfigJson {
         val keys = root.keys()
         while (keys.hasNext()) {
             val key = keys.next()
+            if (key.startsWith("_")) continue
             val count = root.optLong(key, 0L)
             if (key.isNotBlank() && count > 0L) out[key] = count
         }
         return out
+    }
+
+    fun hitsEpochOf(raw: String): Long {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("{")) return 0L
+        return try {
+            JSONObject(trimmed).optLong("_epoch", 0L)
+        } catch (_: Throwable) {
+            0L
+        }
     }
 
     fun eventToJson(event: ToastEvent): JSONObject {

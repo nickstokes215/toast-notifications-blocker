@@ -175,4 +175,7 @@
     <string name="opt_collapse_hint">Один пакет, текст и результат — одна строка с ×N.</string>
     <string name="opt_hits">Считать срабатывания</string>
     <string name="opt_hits_hint">Счётчик у каждого правила за всё время. Выключение тумблера число не стирает.</string>
+    <string name="sort_hits">По счётчику</string>
+    <string name="reset_hits">Сбросить счётчики</string>
+    <string name="msg_hits_reset">Счётчики сброшены</string>
 </resources>
