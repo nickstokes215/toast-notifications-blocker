@@ -141,6 +141,13 @@ class BlockerViewModel(app: Application) : AndroidViewModel(app) {
         tell(strings.getString(R.string.msg_hits_reset))
     }
 
+    fun resetRuleHits(id: String) {
+        repo.resetRuleHits(id)
+        tell(strings.getString(R.string.msg_hits_reset_one))
+    }
+
+    fun setRulePinned(id: String, pinned: Boolean) = repo.setRulePinned(id, pinned)
+
     fun clearLogs() {
         repo.clearLogs()
         tell(strings.getString(R.string.msg_log_cleared))

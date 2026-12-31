@@ -132,6 +132,26 @@ class Repository private constructor(private val app: Context) {
         update { it.copy(hitsEpoch = it.hitsEpoch + 1L) }
     }
 
+    fun resetRuleHits(id: String) {
+        synchronized(lock) {
+            val next = HashMap(_hits.value)
+            next.remove(id)
+            _hits.value = next
+            writeHits(next)
+        }
+        update { cfg ->
+            val zeros = HashMap(cfg.hitZeros)
+            zeros[id] = System.currentTimeMillis()
+            cfg.copy(hitZeros = zeros)
+        }
+    }
+
+    fun setRulePinned(id: String, pinned: Boolean) {
+        update { cfg ->
+            cfg.copy(rules = cfg.rules.map { if (it.id == id) it.copy(pinned = pinned) else it })
+        }
+    }
+
     fun importJson(raw: String) {
         val parsed = ConfigJson.parse(raw, keepToken = _config.value.token)
         update { parsed.copy(token = parsed.token.ifBlank { it.token }) }
@@ -218,7 +238,7 @@ class Repository private constructor(private val app: Context) {
             if (hitsRaw != null) {
                 val remoteEpoch = ConfigJson.hitsEpochOf(hitsRaw)
                 if (remoteEpoch >= _config.value.hitsEpoch) {
-                    mergeRemoteHits(ConfigJson.parseHits(hitsRaw))
+                    mergeRemoteHits(hitsRaw)
                 }
             }
             true
@@ -352,12 +372,21 @@ class Repository private constructor(private val app: Context) {
         writeHits(next)
     }
 
-    private fun mergeRemoteHits(remote: Map<String, Long>) {
-        if (remote.isEmpty()) return
+    private fun mergeRemoteHits(raw: String) {
+        val remote = ConfigJson.parseHits(raw)
+        val remoteZeros = ConfigJson.parseHitZeros(raw)
         synchronized(lock) {
             val next = HashMap(_hits.value)
+            val zeros = _config.value.hitZeros
             for ((id, count) in remote) {
+                val need = zeros[id] ?: 0L
+                val have = remoteZeros[id] ?: 0L
+                if (need > 0L && have < need) continue
                 next[id] = maxOf(next[id] ?: 0L, count)
+            }
+            for ((id, stamp) in zeros) {
+                val have = remoteZeros[id] ?: 0L
+                if (have >= stamp && id !in remote) next.remove(id)
             }
             _hits.value = next
             writeHits(next)

@@ -267,6 +267,7 @@ object HookRuntime {
         channel = from
         diag = diag.substringBefore(" cfg=") + " cfg=$channel v=$loadedVersion"
         noteEpoch(parsed.hitsEpoch)
+        applyZeros(parsed.hitZeros)
         if (from == "xsp") mirrorConfig(json)
     }
 
@@ -295,8 +296,34 @@ object HookRuntime {
 
     private val hitsLock = Any()
     private val hits = HashMap<String, Long>()
+    private val appliedZeros = HashMap<String, Long>()
     private var hitsReady = false
     private var seenEpoch = Long.MIN_VALUE
+
+    private fun applyZeros(zeros: Map<String, Long>) {
+        if (zeros.isEmpty()) return
+        val epoch = compiled.source.hitsEpoch
+        val snapshot = synchronized(hitsLock) {
+            ensureHitsLoaded()
+            var changed = false
+            for ((id, stamp) in zeros) {
+                if (stamp <= 0L) continue
+                if ((appliedZeros[id] ?: 0L) >= stamp) continue
+                hits.remove(id)
+                appliedZeros[id] = stamp
+                changed = true
+            }
+            if (!changed) return
+            HashMap(hits)
+        }
+        io.execute {
+            try {
+                writeHitsFile(snapshot, epoch)
+            } catch (t: Throwable) {
+                XposedBridge.log(t)
+            }
+        }
+    }
 
     private fun noteEpoch(epoch: Long) {
         val snapshot = synchronized(hitsLock) {
@@ -346,6 +373,7 @@ object HookRuntime {
             }
             if (raw.isNotBlank()) {
                 hits.putAll(ConfigJson.parseHits(raw))
+                appliedZeros.putAll(ConfigJson.parseHitZeros(raw))
                 seenEpoch = ConfigJson.hitsEpochOf(raw)
             }
         }
@@ -358,6 +386,14 @@ object HookRuntime {
         if (!dir.exists() && !dir.mkdirs()) return
         val body = JSONObject(ConfigJson.hitsToJson(snapshot))
         body.put("_epoch", epoch)
+        val zeroMarks = synchronized(hitsLock) { HashMap(appliedZeros) }
+        if (zeroMarks.isNotEmpty()) {
+            val zeros = JSONObject()
+            for ((id, stamp) in zeroMarks) {
+                if (id.isNotBlank() && stamp > 0L) zeros.put(id, stamp)
+            }
+            body.put("_zeros", zeros)
+        }
         val tmp = File(dir, "hits.json.tmp")
         tmp.writeText(body.toString())
         val dest = File(Ids.HITS_FILE)

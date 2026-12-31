@@ -100,6 +100,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_material_you">Material You</string>
     <string name="hook_alive">The module is answering from system_server</string>
     <string name="hook_dead">system_server hook is not visible</string>
     <string name="diag_empty">Diagnostics appear after system_server loads the module once.</string>
@@ -178,4 +179,9 @@
     <string name="sort_hits">By hits</string>
     <string name="reset_hits">Reset counters</string>
     <string name="msg_hits_reset">Counters reset</string>
+    <string name="msg_hits_reset_one">Counter reset</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="pinned">Pinned</string>
+    <string name="reset_one">Reset counter</string>
 </resources>

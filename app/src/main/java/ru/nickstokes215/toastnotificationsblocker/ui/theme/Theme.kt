@@ -4,14 +4,17 @@ import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, DYNAMIC }
 
 val Ink = Color(0xFF12130F)
 val Panel = Color(0xFF1C1E18)
@@ -59,9 +62,14 @@ private val Light = lightColorScheme(
 @Composable
 fun ToastBlockerTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
     val dark = when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.SYSTEM, ThemeMode.DYNAMIC -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
+    }
+    val context = LocalContext.current
+    val scheme = when (mode) {
+        ThemeMode.DYNAMIC -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        else -> if (dark) Dark else Light
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -73,5 +81,5 @@ fun ToastBlockerTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable (
             }
         }
     }
-    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+    MaterialTheme(colorScheme = scheme, content = content)
 }

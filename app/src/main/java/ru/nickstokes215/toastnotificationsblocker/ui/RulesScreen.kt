@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.draw.alpha
@@ -23,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -87,10 +90,13 @@ fun RulesScreen(vm: BlockerViewModel) {
         val tagOk = tagFilter.isBlank() || rule.tag.trim().equals(tagFilter, ignoreCase = true)
         textOk && tagOk
     }
-    val ordered = if (config.countHits && sortByHits) {
-        shown.sortedWith(compareByDescending<Rule> { hits[it.id] ?: 0L }.thenBy { it.name })
-    } else {
-        shown
+    val ordered = run {
+        val base = if (config.countHits && sortByHits) {
+            shown.sortedWith(compareByDescending<Rule> { hits[it.id] ?: 0L }.thenBy { it.name })
+        } else {
+            shown
+        }
+        base.sortedByDescending { it.pinned }
     }
     val draftRule: Rule? = when {
         pendingDraft != null -> pendingDraft!!.rule
@@ -188,6 +194,8 @@ fun RulesScreen(vm: BlockerViewModel) {
                                 editing = rule.id
                             },
                             onDelete = { vm.deleteRule(rule.id) },
+                            onPin = { vm.setRulePinned(rule.id, !rule.pinned) },
+                            onResetHits = if (config.countHits) ({ vm.resetRuleHits(rule.id) }) else null,
                         )
                     }
                 }
@@ -227,6 +235,8 @@ private fun RuleRow(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onPin: () -> Unit,
+    onResetHits: (() -> Unit)?,
 ) {
     val title = rule.name.ifBlank { rule.pattern }
     val showPattern = rule.pattern.isNotBlank() && rule.pattern != title
@@ -252,6 +262,7 @@ private fun RuleRow(
                 Text(
                     listOfNotNull(
                         rule.tag.trim().takeIf { it.isNotEmpty() },
+                        if (rule.pinned) stringResource(R.string.pinned) else null,
                         roleLabel(rule.role),
                         rule.packageName ?: stringResource(R.string.all_apps),
                         modeLabel(rule.mode),
@@ -275,7 +286,18 @@ private fun RuleRow(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             EdgeButton(stringResource(R.string.edit_rule), onEdit)
+            if (onResetHits != null) {
+                Spacer(Modifier.width(8.dp))
+                EdgeButton(stringResource(R.string.reset_one), onResetHits)
+            }
             Spacer(Modifier.weight(1f))
+            IconButton(onClick = onPin) {
+                Icon(
+                    if (rule.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = stringResource(if (rule.pinned) R.string.unpin else R.string.pin),
+                    tint = if (rule.pinned) Amber else Mist,
+                )
+            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
             }

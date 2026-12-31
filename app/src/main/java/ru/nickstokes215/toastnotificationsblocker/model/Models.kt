@@ -48,6 +48,8 @@ data class Rule(
     val createdAt: Long,
     /** Произвольная метка для фильтра списка правил. Пустая — без группы. */
     val tag: String = "",
+    /** Закреплено вверху списка правил. */
+    val pinned: Boolean = false,
 )
 
 /** Черновик правила, открытый из журнала или FAB. */
@@ -72,6 +74,8 @@ data class BlockerConfig(
     val countHits: Boolean = false,
     /** Поколение счётчиков. Увеличение сбрасывает числа в хуке. */
     val hitsEpoch: Long = 0L,
+    /** Момент сброса счётчика конкретного правила. Хук обнуляет число, если его отметка старше. */
+    val hitZeros: Map<String, Long> = emptyMap(),
     val whitelist: List<String>,
     val appBlocks: List<String>,
     val rules: List<Rule>,

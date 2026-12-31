@@ -91,6 +91,12 @@ fun SettingsScreen(vm: BlockerViewModel) {
             EdgeButton(stringResource(R.string.theme_light), { vm.setTheme(ThemeMode.LIGHT) }, modifier = Modifier.weight(1f), tone = if (theme == ThemeMode.LIGHT) EdgeTone.Ok else EdgeTone.Neutral)
             EdgeButton(stringResource(R.string.theme_dark), { vm.setTheme(ThemeMode.DARK) }, modifier = Modifier.weight(1f), tone = if (theme == ThemeMode.DARK) EdgeTone.Ok else EdgeTone.Neutral)
         }
+        EdgeButton(
+            stringResource(R.string.theme_material_you),
+            { vm.setTheme(ThemeMode.DYNAMIC) },
+            modifier = Modifier.fillMaxWidth(),
+            tone = if (theme == ThemeMode.DYNAMIC) EdgeTone.Ok else EdgeTone.Neutral,
+        )
         Text(
             if (status.active) stringResource(R.string.hook_alive) else stringResource(R.string.hook_dead),
             color = if (status.active) Amber else Mist,

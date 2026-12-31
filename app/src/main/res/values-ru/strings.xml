@@ -98,6 +98,7 @@
     <string name="theme_system">Система</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
+    <string name="theme_material_you">Material You</string>
     <string name="hook_alive">Модуль отвечает из system_server</string>
     <string name="hook_dead">Хук system_server не виден</string>
     <string name="diag_empty">Диагностика появится после первой загрузки system_server с модулем.</string>
@@ -178,4 +179,9 @@
     <string name="sort_hits">По счётчику</string>
     <string name="reset_hits">Сбросить счётчики</string>
     <string name="msg_hits_reset">Счётчики сброшены</string>
+    <string name="msg_hits_reset_one">Счётчик сброшен</string>
+    <string name="pin">Закрепить</string>
+    <string name="unpin">Открепить</string>
+    <string name="pinned">Закреплено</string>
+    <string name="reset_one">Сбросить счётчик</string>
 </resources>

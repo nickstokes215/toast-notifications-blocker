@@ -49,6 +49,7 @@ object ConfigJson {
             collapseLog = root.optBoolean("collapseLog", false),
             countHits = root.optBoolean("countHits", false),
             hitsEpoch = root.optLong("hitsEpoch", 0L),
+            hitZeros = readLongMap(root.optJSONObject("hitZeros")),
             whitelist = readStrings(root.optJSONArray("whitelist")),
             appBlocks = readStrings(root.optJSONArray("appBlocks")),
             rules = rules,
@@ -67,6 +68,7 @@ object ConfigJson {
         root.put("collapseLog", config.collapseLog)
         root.put("countHits", config.countHits)
         root.put("hitsEpoch", config.hitsEpoch)
+        root.put("hitZeros", longMapToJson(config.hitZeros))
         root.put("whitelist", JSONArray(config.whitelist))
         root.put("appBlocks", JSONArray(config.appBlocks))
         val rules = JSONArray()
@@ -170,6 +172,7 @@ object ConfigJson {
             priority = item.optInt("priority", 0),
             createdAt = item.optLong("createdAt", 0L),
             tag = item.optString("tag").trim(),
+            pinned = item.optBoolean("pinned", false),
         )
     }
 
@@ -188,6 +191,37 @@ object ConfigJson {
         obj.put("priority", rule.priority)
         obj.put("createdAt", rule.createdAt)
         obj.put("tag", rule.tag)
+        obj.put("pinned", rule.pinned)
+        return obj
+    }
+
+    fun parseHitZeros(raw: String): Map<String, Long> {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("{")) return emptyMap()
+        return try {
+            readLongMap(JSONObject(trimmed).optJSONObject("_zeros"))
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    private fun readLongMap(obj: JSONObject?): Map<String, Long> {
+        if (obj == null) return emptyMap()
+        val out = HashMap<String, Long>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = obj.optLong(key, 0L)
+            if (key.isNotBlank() && value > 0L) out[key] = value
+        }
+        return out
+    }
+
+    private fun longMapToJson(map: Map<String, Long>): JSONObject {
+        val obj = JSONObject()
+        for ((key, value) in map) {
+            if (key.isNotBlank() && value > 0L) obj.put(key, value)
+        }
         return obj
     }
 
